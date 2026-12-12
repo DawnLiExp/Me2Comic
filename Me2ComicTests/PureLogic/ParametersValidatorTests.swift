@@ -148,6 +148,7 @@ struct ParametersValidatorTests {
         ("1", "1", "-1", "0.05", true),
         ("1", "1", "1", "-0.05", true),
         ("0", "0", "0", "0", false),
+        ("1.5", "1", "0.7", "0.02", false),
         ("abc", "1", "1", "0.05", true)
     ])
     func testUnsharpParameters(r: String, s: String, a: String, t: String, expectsError: Bool) throws {
@@ -157,10 +158,10 @@ struct ParametersValidatorTests {
             }
         } else {
             let params = try callValidator(unsharpRadius: r, unsharpSigma: s, unsharpAmount: a, unsharpThreshold: t)
-            #expect(params.unsharpRadius == Float(r)!)
-            #expect(params.unsharpSigma == Float(s)!)
-            #expect(params.unsharpAmount == Float(a)!)
-            #expect(params.unsharpThreshold == Float(t)!)
+            #expect(params.unsharpRadius == Double(r)!)
+            #expect(params.unsharpSigma == Double(s)!)
+            #expect(params.unsharpAmount == Double(a)!)
+            #expect(params.unsharpThreshold == Double(t)!)
         }
     }
 
@@ -238,21 +239,14 @@ struct ActiveParameterValidationTests {
         #expect(report(batch: "bad").issues.map(\.field) == [.batchSize])
     }
 
-    @Test("关闭锐化忽略隐藏字段且不生成锐化指令")
+    @Test("关闭锐化时忽略隐藏字段且强度为零")
     func disabledSharpening() throws {
         let params = try #require(report(sharpen: false, radius: "bad").parameters)
         #expect(params.unsharpAmount == 0)
-        let command = GraphicsMagickHelper.buildConvertCommand(
-            inputPath: "/tmp/in.jpg", outputPath: "/tmp/out.jpg", cropParams: nil, resizeHeight: params.resizeHeight,
-            quality: params.quality, unsharpRadius: params.unsharpRadius, unsharpSigma: params.unsharpSigma,
-            unsharpAmount: params.unsharpAmount, unsharpThreshold: params.unsharpThreshold,
-            useGrayColorspace: params.useGrayColorspace
-        )
-        #expect(!command.contains("-unsharp"))
         #expect(report(radius: "bad").issues.map(\.field) == [.unsharpRadius])
     }
 
-    @Test("非有限浮点值被拒绝", arguments: ["nan", "inf", "1e100"])
+    @Test("拒绝非有限值和超出原有范围的锐化参数", arguments: ["nan", "inf", "1e100"])
     func finiteNumbers(value: String) {
         #expect(report(radius: value).issues.map(\.field) == [.unsharpRadius])
     }

@@ -213,12 +213,6 @@ final class ProcessingLogger: LoggingProtocol {
         }
     }
     
-    /// Flush pending logs to ensure all messages are processed
-    func flushLogs() async {
-        // Allow a brief moment for any pending log messages to be processed
-        try? await Task.sleep(nanoseconds: 100_000_000) // 0.1 seconds
-    }
-    
     // MARK: - Private Methods
     
     /// Configure async log streams for ordered message delivery
@@ -263,15 +257,6 @@ struct LoggerFactory {
         return { @Sendable message, level, source in
             Task { @MainActor in
                 logger.log(message, level: level, source: source)
-            }
-        }
-    }
-    
-    /// Create simple log handler for backward compatibility
-    static func createSimpleLogHandler(from logger: ProcessingLogger) -> @Sendable (String) -> Void {
-        return { @Sendable message in
-            Task { @MainActor in
-                logger.log(message, level: .info)
             }
         }
     }

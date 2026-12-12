@@ -1,76 +1,37 @@
-//
-//  ProcessOutputCollector.swift
-//  Me2Comic
-//
-//  Created by Me2 on 2025/9/4.
-//
-
 import Foundation
 
-struct ProcessOutputSummary: Sendable {
-    let stdoutBytesRead: Int
-    let stderrBytesRead: Int
-    let stderrTail: Data
-}
-
-/// Thread-safe collection of external process output
-actor ProcessOutputCollector {
-    private enum Constants {
-        static let stderrTailCapacity = 64 * 1024
-    }
-    
-    private var stdoutBytesRead = 0
-    private var stderrBytesRead = 0
-    private var stderrTail = Data()
-    private let logger: (@Sendable (String, LogLevel, String?) -> Void)?
-    
-    init(logger: (@Sendable (String, LogLevel, String?) -> Void)? = nil) {
-        self.logger = logger
-    }
-    
-    /// Count stdout bytes without retaining stdout content.
-    func appendStdout(_ data: Data) {
-        stdoutBytesRead += data.count
-        #if DEBUG
-        if !data.isEmpty {
-            logger?("Read \(data.count) bytes of stdout; total=\(stdoutBytesRead)", .debug, "ProcessOutputCollector")
-        }
-        #endif
-    }
-    
-    /// Keep only the bounded stderr tail needed for failure diagnostics.
-    func appendStderr(_ data: Data) {
-        stderrBytesRead += data.count
-        
-        if data.count >= Constants.stderrTailCapacity {
-            stderrTail = Data(data.suffix(Constants.stderrTailCapacity))
-        } else {
-            stderrTail.append(data)
-            if stderrTail.count > Constants.stderrTailCapacity {
-                stderrTail = Data(stderrTail.suffix(Constants.stderrTailCapacity))
+enum ProcessOutputCollector {
+    static func chunks(from handle: FileHandle) -> AsyncStream<Data> {
+        AsyncStream { continuation in
+            continuation.onTermination = { [weak handle] _ in handle?.readabilityHandler = nil }
+            handle.readabilityHandler = { file in
+                let chunk = file.availableData
+                if chunk.isEmpty { continuation.finish() }
+                else { continuation.yield(chunk) }
             }
         }
-        
-        #if DEBUG
-        if !data.isEmpty {
-            logger?("Read \(data.count) bytes of stderr; total=\(stderrBytesRead), retained=\(stderrTail.count)", .debug, "ProcessOutputCollector")
+    }
+
+    // A response may span reads. No following response can arrive until the next request.
+    static func readRecord<T: Decodable>(from chunks: AsyncStream<Data>) async throws -> T {
+        var record = Data()
+        for await chunk in chunks {
+            record.append(chunk)
+            if record.last == 0x0A {
+                return try JSONDecoder().decode(T.self, from: record)
+            }
         }
-        #endif
+        try Task.checkCancellation()
+        throw CocoaError(.fileReadCorruptFile)
     }
-    
-    /// Retrieve bounded output summary.
-    func getSummary() -> ProcessOutputSummary {
-        ProcessOutputSummary(
-            stdoutBytesRead: stdoutBytesRead,
-            stderrBytesRead: stderrBytesRead,
-            stderrTail: stderrTail
-        )
-    }
-    
-    /// Clear collected summary state.
-    func reset() {
-        stdoutBytesRead = 0
-        stderrBytesRead = 0
-        stderrTail.removeAll()
+
+    static func stderrTail(from handle: FileHandle) async -> Data {
+        let capacity = 64 * 1024
+        var tail = Data()
+        for await chunk in chunks(from: handle) {
+            tail.append(chunk)
+            if tail.count > capacity { tail = Data(tail.suffix(capacity)) }
+        }
+        return tail
     }
 }

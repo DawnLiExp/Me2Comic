@@ -1,0 +1,341 @@
+import Foundation
+import ImageIO
+import Testing
+@testable import Me2Comic
+
+private actor DetectionGate {
+    private var requests: [Int: CheckedContinuation<Result<EngineDescriptor, ProcessingError>, Never>] = [:]
+    private var observers: [(Int, CheckedContinuation<Void, Never>)] = []
+    private(set) var calls = 0
+
+    func detect() async -> Result<EngineDescriptor, ProcessingError> {
+        calls += 1
+        let index = calls
+        return await withCheckedContinuation { continuation in
+            requests[index] = continuation
+            let ready = observers.filter { $0.0 <= calls }
+            observers.removeAll { $0.0 <= calls }
+            for item in ready { item.1.resume() }
+        }
+    }
+    func waitForCalls(_ count: Int) async {
+        if calls >= count { return }
+        await withCheckedContinuation { observers.append((count, $0)) }
+    }
+    func finish(_ index: Int, result: Result<EngineDescriptor, ProcessingError>) {
+        requests.removeValue(forKey: index)?.resume(returning: result)
+    }
+}
+
+@Suite("内置引擎检测状态")
+@MainActor
+struct EngineStatusTests {
+    @Test("重复检测合并，失败后可以重新检测")
+    func retry() async {
+        let gate = DetectionGate()
+        let processor = ImageProcessor(stateManager: ProcessingStateManager(), logger: ProcessingLogger(), detector: { await gate.detect() })
+        processor.checkEngine()
+        await gate.waitForCalls(1)
+        #expect(processor.engineStatus.isChecking)
+        #expect(await gate.calls == 1)
+        await gate.finish(1, result: .failure(.workerMissing))
+        await processor.waitForDetection()
+        if case .failed = processor.engineStatus {} else { Issue.record("Expected failure") }
+        processor.checkEngine()
+        await gate.waitForCalls(2)
+        await gate.finish(2, result: .success(EngineDescriptor(executable: URL(fileURLWithPath: "/fixture/worker"), version: "fixture")))
+        await processor.waitForDetection()
+        if case .ready(let engine) = processor.engineStatus { #expect(engine.executable.path == "/fixture/worker") }
+        else { Issue.record("Expected ready") }
+    }
+
+    @Test("已取消检测的旧结果不会覆盖新请求")
+    func obsoleteResult() async {
+        let gate = DetectionGate()
+        let processor = ImageProcessor(stateManager: ProcessingStateManager(), logger: ProcessingLogger(), detector: { await gate.detect() })
+        await gate.waitForCalls(1)
+        let previous = processor.cancelDetection()
+        processor.checkEngine()
+        await gate.waitForCalls(2)
+        await gate.finish(2, result: .success(EngineDescriptor(executable: URL(fileURLWithPath: "/new/worker"), version: "fixture")))
+        await processor.waitForDetection()
+        await gate.finish(1, result: .failure(.workerMissing))
+        // The old callback must pass its request identity check before any state write.
+        await previous?.value
+        if case .ready(let engine) = processor.engineStatus { #expect(engine.executable.path == "/new/worker") }
+        else { Issue.record("Obsolete request overwrote current state") }
+    }
+}
+
+@Suite("内置 Worker 集成", .serialized, .timeLimit(.minutes(1)))
+@MainActor
+struct WorkerConnectionTests {
+    // A lossless 4x2 spread: two blue columns followed by two red columns.
+    private func writeSpread(_ url: URL) throws {
+        let data = try #require(Data(base64Encoded: "UklGRh4AAABXRUJQVlA4TBIAAAAvA0AAAA8Q87//8x8OyhDR/wA="))
+        try data.write(to: url)
+    }
+
+    private func run(_ images: [URL], output: URL, executable: URL) async throws -> ProcessingStateManager {
+        let batches = images.map { BatchTask(images: [$0], outputDir: output, priority: .high, duplicateBaseNames: []) }
+        let state = ProcessingStateManager()
+        state.startProcessing()
+        state.setTotalImages(images.count)
+        let processor = BatchImageProcessor(executable: executable, parameters: workerParameters,
+                                            cancellationToken: ProcessingCancellationToken(), logger: nil)
+        try await processor.run(batches, concurrency: 1) { url, failure in state.record(url, failure: failure) }
+        return state
+    }
+
+    @Test("组件缺失时不能借用本机其它程序")
+    func noFallback() async throws {
+        let root = try temporaryBook()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let app = root.appendingPathComponent("Empty.app")
+        try FileManager.default.createDirectory(at: app.appendingPathComponent("Contents/MacOS"),
+                                                withIntermediateDirectories: true)
+        let bundle = try #require(Bundle(url: app))
+        if case .failure(.workerMissing) = await EngineDescriptor.probe(in: bundle) { return }
+        Issue.record("Empty app must fail its probe")
+    }
+
+    @Test("跨批处理特殊路径，逐图统计失败，双页重跑替换")
+    func mixedResults() async throws {
+        let root = try temporaryBook()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let output = root.appendingPathComponent("out")
+        let pages = output.appendingPathComponent(root.lastPathComponent)
+        try FileManager.default.createDirectory(at: pages, withIntermediateDirectories: true)
+        let first = root.appendingPathComponent("章 'a' [1] %d\n\"b\".webp")
+        let bad = root.appendingPathComponent("bad.jpg")
+        let last = root.appendingPathComponent("last.webp")
+        try writeSpread(first)
+        try Data("bad".utf8).write(to: bad)
+        try writeSpread(last)
+        let engine = try await EngineDescriptor.probe().get()
+        #expect(engine.version.contains("GraphicsMagick"))
+        #expect(engine.executable.deletingLastPathComponent().path == Bundle.main.executableURL?.deletingLastPathComponent().path)
+        let right = pages.appendingPathComponent("last-1.jpg")
+        let left = pages.appendingPathComponent("last-2.jpg")
+        try Data("previous".utf8).write(to: right)
+        try Data("previous".utf8).write(to: left)
+        let state = try await run([first, bad, last], output: output, executable: engine.executable)
+        #expect(state.successCount == 2)
+        #expect(state.failedCount == 1)
+        #expect(state.failureDetails.first?.0 == bad)
+        #expect(state.processingProgress == 1)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: pages.path).count == 4)
+        for (page, red) in [(right, true), (left, false)] {
+            let source = try #require(CGImageSourceCreateWithURL(page as CFURL, nil))
+            #expect(CGImageSourceGetType(source) as String? == "public.jpeg")
+            let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+            #expect(image.width == 8 && image.height == 8)
+            let context = try #require(CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8,
+                bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            let pixel = try #require(context.data).assumingMemoryBound(to: UInt8.self)
+            #expect((pixel[0] > pixel[2]) == red)
+        }
+    }
+
+    @Test("输出不能覆盖同一目录内另一张输入原图")
+    func preserveAllInputs() async throws {
+        let root = try temporaryBook()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let spread = root.appendingPathComponent("p.webp")
+        let original = root.appendingPathComponent("p-1.jpg")
+        try writeSpread(spread)
+        let bytes = Data("original".utf8)
+        try bytes.write(to: original)
+        let state = try await run([spread, original], output: root.deletingLastPathComponent(),
+                                  executable: URL(fileURLWithPath: "/missing-worker"))
+        #expect(state.successCount == 0 && state.failedCount == 2)
+        #expect(state.failureDetails.first?.1.stage == .inputConflict)
+        #expect(try Data(contentsOf: original) == bytes)
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("p-2.jpg").path))
+    }
+
+    @Test("进程退出只影响当前图片，下一张启动新进程")
+    func recovery() async throws {
+        let root = try temporaryBook()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let engine = try await EngineDescriptor.probe().get()
+        let script = root.appendingPathComponent("fixture")
+        let output = root.appendingPathComponent("results")
+        try FileManager.default.createDirectory(at: output.appendingPathComponent(root.lastPathComponent),
+                                                withIntermediateDirectories: true)
+        let body = """
+        #!/bin/sh
+        if [ -e "$0.started" ]; then exec "\(engine.executable.path)"; fi
+        touch "$0.started"
+        echo '{"version":"fixture"}'
+        read -r request
+        echo "fixture-error" >&2
+        exit 7
+        """
+        try body.write(to: script, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
+        let inputs = ["one.webp", "two.webp"].map { root.appendingPathComponent($0) }
+        try inputs.forEach(writeSpread)
+        let results = try await run(inputs, output: output, executable: script)
+        #expect(results.failedCount == 1 && results.successCount == 1)
+        #expect(results.failureDetails.first?.0 == inputs[0])
+        #expect(results.failureDetails.first?.1.detail.contains("fixture-error") == true)
+    }
+
+    @Test("停止正在处理的窗口，等待子进程退出后可立即重开")
+    func cancelThenRestart() async throws {
+        let root = try temporaryBook()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let real = try await EngineDescriptor.probe().get()
+        let script = root.appendingPathComponent("fixture")
+        let marker = script.appendingPathExtension("pid")
+        let output = root.appendingPathComponent("results")
+        try writeSpread(root.appendingPathComponent("p.webp"))
+        let body = """
+        #!/bin/sh
+        if [ -e "$0.pid" ]; then exec "\(real.executable.path)"; fi
+        echo '{"version":"fixture"}'
+        read -r request
+        echo $$ > "$0.pid"
+        exec /bin/sleep 30
+        """
+        try body.write(to: script, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
+        let state = ProcessingStateManager()
+        let (events, completion) = AsyncStream<Int>.makeStream()
+        let processor = ImageProcessor(stateManager: state, logger: ProcessingLogger(),
+            detector: { .success(EngineDescriptor(executable: script, version: "fixture")) },
+            notify: { success, _, _ in completion.yield(success) })
+        await processor.waitForDetection()
+        processor.processImages(inputDir: root, outputDir: output, parameters: workerParameters)
+
+        var pid: Int32?
+        while pid == nil && processor.hasActiveWork {
+            try await Task.sleep(for: .milliseconds(10))
+            if let line = try? String(contentsOf: marker, encoding: .utf8) {
+                pid = Int32(line.trimmingCharacters(in: .whitespacesAndNewlines))
+            }
+        }
+        let workerPID = try #require(pid)
+        processor.stopProcessing()
+        await processor.cancelAndWait()
+        #expect(kill(workerPID, 0) == -1 && errno == ESRCH)
+        #expect(!processor.hasActiveWork && !state.isProcessing)
+        #expect(state.currentProcessedImages == 0 && state.processingProgress == 0)
+        processor.processImages(inputDir: root, outputDir: output, parameters: workerParameters)
+        var iterator = events.makeAsyncIterator()
+        #expect(await iterator.next() == 1)
+        #expect(state.successCount == 1 && state.failedCount == 0)
+    }
+
+    @Test("全部失败仍汇总每个文件并报告零成功")
+    func allFailed() async throws {
+        let root = try temporaryBook()
+        defer { try? FileManager.default.removeItem(at: root) }
+        for name in ["one.jpg", "two.png"] {
+            try Data("corrupt".utf8).write(to: root.appendingPathComponent(name))
+        }
+        let state = ProcessingStateManager()
+        let (events, completion) = AsyncStream<[Int]>.makeStream()
+        let processor = ImageProcessor(stateManager: state, logger: ProcessingLogger(),
+            notify: { success, failed, _ in completion.yield([success, failed]) })
+        await processor.waitForDetection()
+        processor.processImages(inputDir: root, outputDir: root.appendingPathComponent("out"), parameters: workerParameters)
+        var iterator = events.makeAsyncIterator()
+        #expect(await iterator.next() == [0, 2])
+        #expect(state.processingProgress == 1)
+        #expect(Set(state.failureDetails.map { $0.0.lastPathComponent }) == ["one.jpg", "two.png"])
+    }
+
+    @Test("按原有规则缩放，宽度取整后重新计算高度")
+    func resizeRounding() async throws {
+        let root = try temporaryBook()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = root.appendingPathComponent("tall.png")
+        let output = root.appendingPathComponent("scaled.jpg")
+        let context = try #require(CGContext(data: nil, width: 510, height: 768, bitsPerComponent: 8,
+            bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        let image = try #require(context.makeImage())
+        let destination = try #require(CGImageDestinationCreateWithURL(source as CFURL, "public.png" as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, image, nil)
+        try #require(CGImageDestinationFinalize(destination))
+        let executable = try #require(Bundle.main.url(forAuxiliaryExecutable: "Me2ComicWorker"))
+        let (worker, _) = try await WorkerConnection.start(at: executable)
+        let job = ImageJob(id: UUID(), inputPath: source.path, outputs: [.init(temporaryPath: output.path, crop: nil)],
+                           options: .init(height: 1648, quality: 85, grayscale: true,
+                                          radius: 0, sigma: 0, amount: 0, threshold: 0))
+        let response = try? await worker.process(job)
+        let exit = await worker.finish()
+        #expect(exit.status == 0)
+        #expect(try #require(response).failure == nil)
+        let jpeg = try #require(CGImageSourceCreateWithURL(output as CFURL, nil))
+        let page = try #require(CGImageSourceCreateImageAtIndex(jpeg, 0, nil))
+        #expect(page.width == 1094 && page.height == 1647)
+        #expect(page.colorSpace?.model == .monochrome)
+    }
+
+    @Test("一个窗口取消不影响另一窗口处理")
+    func independentRuns() async throws {
+        let root = try temporaryBook()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let engine = try await EngineDescriptor.probe().get()
+        let a = root.appendingPathComponent("A")
+        let b = root.appendingPathComponent("B")
+        for folder in [a, b] {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            for name in ["one.webp", "two.webp"] { try writeSpread(folder.appendingPathComponent(name)) }
+        }
+
+        let (finished, completion) = AsyncStream<Int>.makeStream()
+        let firstState = ProcessingStateManager(), secondState = ProcessingStateManager()
+        let first = ImageProcessor(stateManager: firstState, logger: ProcessingLogger(),
+            detector: { .success(engine) }, notify: { _, _, _ in Issue.record("Cancelled run completed") })
+        let second = ImageProcessor(stateManager: secondState, logger: ProcessingLogger(),
+            detector: { .success(engine) }, notify: { success, _, _ in completion.yield(success) })
+        await first.waitForDetection()
+        await second.waitForDetection()
+
+        let output = root.appendingPathComponent("output")
+        first.processImages(inputDir: a, outputDir: output, parameters: workerParameters)
+        second.processImages(inputDir: b, outputDir: output, parameters: workerParameters)
+        await first.cancelAndWait()
+        var iterator = finished.makeAsyncIterator()
+        #expect(await iterator.next() == 2)
+        #expect(!first.hasActiveWork && !firstState.isProcessing)
+        #expect(secondState.successCount == 2 && secondState.failedCount == 0)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: output.appendingPathComponent("B").path).count == 4)
+    }
+
+    @Test("检测后组件丢失，中断本轮并允许恢复后重试")
+    func unavailableAtLaunch() async throws {
+        let root = try temporaryBook()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let engine = try await EngineDescriptor.probe().get()
+        let app = root.appendingPathComponent("Moved.app")
+        let helper = app.appendingPathComponent("Contents/MacOS/Me2ComicWorker")
+        try FileManager.default.createDirectory(at: helper.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: engine.executable, to: helper)
+        let bundle = try #require(Bundle(url: app))
+        let state = ProcessingStateManager()
+        let processor = ImageProcessor(stateManager: state, logger: ProcessingLogger(), detector: {
+            await EngineDescriptor.probe(in: bundle)
+        }, notify: { _, _, _ in Issue.record("Failed startup reported completion") })
+        await processor.waitForDetection()
+        try #require(processor.engineStatus.engine?.executable.path == helper.path)
+        try FileManager.default.removeItem(at: helper)
+        try writeSpread(root.appendingPathComponent("p.webp"))
+        processor.processImages(inputDir: root, outputDir: root.appendingPathComponent("out"), parameters: workerParameters)
+        while processor.hasActiveWork { try await Task.sleep(for: .milliseconds(10)) }
+        if case .failed(.workerUnavailable) = processor.engineStatus {} else { Issue.record("Engine failure hidden") }
+        #expect(!state.isProcessing && state.currentProcessedImages == 0)
+
+        processor.checkEngine()
+        await processor.waitForDetection()
+        #expect(processor.engineStatus.engine == nil)
+        try FileManager.default.copyItem(at: engine.executable, to: helper)
+        processor.checkEngine()
+        await processor.waitForDetection()
+        #expect(processor.engineStatus.engine?.executable.path == helper.path)
+    }
+}

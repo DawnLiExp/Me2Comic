@@ -47,30 +47,20 @@ struct ProcessingCancellationTokenTests {
         #expect(!canContinue)
     }
 
-    @Test("批处理取消检查失败时应提前停止")
-    func batchProcessorStopsWhenCancellationCheckFails() async {
+    @Test("取消后不再启动 Worker，也不虚报失败")
+    func cancelledBeforeBatch() async throws {
+        let token = ProcessingCancellationToken()
+        await token.cancel()
         let processor = BatchImageProcessor(
-            gmPath: "/path/does/not/exist/gm",
-            widthThreshold: 3000,
-            resizeHeight: 1648,
-            quality: 85,
-            unsharpRadius: 1.5,
-            unsharpSigma: 1,
-            unsharpAmount: 0.7,
-            unsharpThreshold: 0.02,
-            useGrayColorspace: true,
-            cancellationCheck: { false }
+            executable: URL(fileURLWithPath: "/missing-worker"), parameters: workerParameters,
+            cancellationToken: token, logger: nil
         )
-        let image = URL(fileURLWithPath: "/tmp/cancelled-test-image.jpg")
-
-        let result = await processor.processBatch(
-            images: [image],
-            outputDir: URL(fileURLWithPath: "/tmp/out"),
-            duplicateBaseNames: []
-        )
-
-        #expect(result.processed == 0)
-        #expect(result.failed == ["cancelled-test-image.jpg"])
+        let batch = BatchTask(images: [URL(fileURLWithPath: "/missing.jpg")],
+                              outputDir: FileManager.default.temporaryDirectory,
+                              priority: .normal, duplicateBaseNames: [])
+        await #expect(throws: CancellationError.self) {
+            try await processor.run([batch], concurrency: 1) { _, _ in Issue.record("Unexpected result") }
+        }
     }
 }
 

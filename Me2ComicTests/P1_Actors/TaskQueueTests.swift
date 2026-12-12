@@ -13,12 +13,11 @@ import Foundation
 struct TaskQueueTests {
 
     // 辅助方法：创建测试用 BatchTask
-    private func createTestTask(id: Int, isGlobal: Bool = true, imageCount: Int = 10) -> BatchTask {
+    private func createTestTask(id: Int, priority: TaskPriority = .normal, imageCount: Int = 10) -> BatchTask {
         BatchTask(
             images: (0..<imageCount).map { URL(fileURLWithPath: "/tmp/img\($0)_task\(id).jpg") },
             outputDir: URL(fileURLWithPath: "/tmp/out"),
-            batchSize: 40,
-            isGlobal: isGlobal,
+            priority: priority,
             duplicateBaseNames: []
         )
     }
@@ -33,13 +32,13 @@ struct TaskQueueTests {
         // 2: Global (Normal)
         // 3: Global (Normal, 但被标记为 HighRes -> Medium)
         let tasks = [
-            createTestTask(id: 0, isGlobal: true),
-            createTestTask(id: 1, isGlobal: false),
-            createTestTask(id: 2, isGlobal: true),
-            createTestTask(id: 3, isGlobal: true)
+            createTestTask(id: 0, priority: .normal),
+            createTestTask(id: 1, priority: .high),
+            createTestTask(id: 2, priority: .normal),
+            createTestTask(id: 3, priority: .medium)
         ]
         
-        await queue.initialize(with: tasks, highResGlobalIndices: [3])
+        await queue.initialize(with: tasks)
         
         // 预期顺序：
         // 1. Task 1 (High)
@@ -68,8 +67,8 @@ struct TaskQueueTests {
         let queue = TaskQueue()
         
         let tasks = [
-            createTestTask(id: 0, isGlobal: true, imageCount: 10), // Normal, Cost 100
-            createTestTask(id: 1, isGlobal: true, imageCount: 50)  // Normal, Cost 500
+            createTestTask(id: 0, priority: .normal, imageCount: 10), // Normal, Cost 100
+            createTestTask(id: 1, priority: .normal, imageCount: 50)  // Normal, Cost 500
         ]
         
         await queue.initialize(with: tasks)

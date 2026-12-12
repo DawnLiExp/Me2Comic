@@ -1,88 +1,63 @@
-//
-//  ImageProcessor.swift
-//  Me2Comic
-//
-//  纯处理流程协调器：组件依赖注入、工作窃取并发管理
-//
-
 import Foundation
 import Observation
 
-enum GraphicsMagickStatus {
+enum EngineStatus {
     case checking
-    case ready(path: String)
+    case ready(EngineDescriptor)
     case failed(ProcessingError)
 
-    var isReady: Bool { if case .ready = self { true } else { false } }
     var isChecking: Bool { if case .checking = self { true } else { false } }
+    var engine: EngineDescriptor? { if case .ready(let value) = self { value } else { nil } }
 }
 
-/// Manages the image processing workflow
+/// Coordinates one window's engine probe, run and cancellation.
 @MainActor
 @Observable
 class ImageProcessor {
-    // MARK: - Properties
-    
-    private let notificationManager = NotificationManager()
     private let stateManager: ProcessingStateManager
     let logger: ProcessingLogger
-    private let taskOrganizer: BatchTaskOrganizer
-    private let autoCalculator: AutoParameterCalculator
-    
-    private let detector: @Sendable () async -> Result<String, ProcessingError>
+    private let detector: @Sendable () async -> Result<EngineDescriptor, ProcessingError>
+    private let notify: @Sendable (Int, Int, String) async throws -> Void
     private var detectionTask: Task<Void, Never>?
     private var detectionID = UUID()
-    private(set) var gmStatus: GraphicsMagickStatus = .checking
-    private var gmPath: String {
-        if case .ready(let path) = gmStatus { path } else { "" }
-    }
+    private(set) var engineStatus: EngineStatus = .checking
     private var activeProcessingTask: Task<Void, Never>?
     private var stopTask: Task<Void, Never>?
     private var activeCancellationToken: ProcessingCancellationToken?
-    
+
     private(set) var isStopping = false
     var isClosing = false
     var hasActiveWork: Bool { activeProcessingTask != nil || isStopping }
-    
-    // MARK: - Initialization
-    
+
     init(stateManager: ProcessingStateManager, logger: ProcessingLogger,
-         detector: (@Sendable () async -> Result<String, ProcessingError>)? = nil) {
+         detector: @escaping @Sendable () async -> Result<EngineDescriptor, ProcessingError> = {
+             await EngineDescriptor.probe()
+         },
+         notify: @escaping @Sendable (Int, Int, String) async throws -> Void = { success, failed, elapsed in
+             try await NotificationManager().sendCompletionNotification(
+                 processedCount: success, failedCount: failed, duration: elapsed
+             )
+         }) {
         self.stateManager = stateManager
         self.logger = logger
-        taskOrganizer = BatchTaskOrganizer(logger: logger)
-        autoCalculator = AutoParameterCalculator(logger: logger)
-        
-        let log = LoggerFactory.createLoggerClosure(from: logger)
-        self.detector = detector ?? { await GraphicsMagickHelper.verifyGraphicsMagickAsync(logger: log) }
-        retryGraphicsMagickDetection()
-        
-        #if DEBUG
-        logger.logDebug("ImageProcessor initialized", source: "ImageProcessor")
-        #endif
-    }
-    
-    // MARK: - Public Methods
-    
-    /// Appends log message (forwarded to logger)
-    func appendLog(_ message: String) {
-        logger.log(message, level: .info, source: "ImageProcessor")
+        self.detector = detector
+        self.notify = notify
+        checkEngine()
     }
 
-    func retryGraphicsMagickDetection() {
+    func checkEngine() {
         guard detectionTask == nil, !hasActiveWork, !isClosing else { return }
         let requestID = UUID()
         detectionID = requestID
-        gmStatus = .checking
+        engineStatus = .checking
         detectionTask = Task {
             let result = await detector()
             guard !Task.isCancelled, detectionID == requestID else { return }
             switch result {
-            case .success(let path):
-                gmStatus = .ready(path: path)
-                logger.log(String(localized: "GMReady"), level: .success, source: "ImageProcessor")
+            case .success(let engine):
+                engineStatus = .ready(engine)
             case .failure(let error):
-                gmStatus = .failed(error)
+                engineStatus = .failed(error)
                 logger.logError(error.localizedDescription, source: "ImageProcessor")
             }
             detectionTask = nil
@@ -100,7 +75,6 @@ class ImageProcessor {
         return previous
     }
 
-    /// Requests cancellation while retaining ownership until all children are reaped.
     func stopProcessing() {
         _ = beginCancellation()
     }
@@ -126,407 +100,104 @@ class ImageProcessor {
             stateManager.stopProcessing()
             isStopping = false
             stopTask = nil
-            logger.log(String(localized: "ProcessingStopped"), level: .warning, source: "ImageProcessor")
+            logger.logWarning(String(localized: "ProcessingStopped"), source: "ImageProcessor")
         }
         stopTask = cleanup
         return cleanup
     }
 
-    /// Initiates image processing workflow
     func processImages(inputDir: URL, outputDir: URL, parameters: ProcessingParameters) {
-        #if DEBUG
-        logger.logDebug("Starting image processing workflow", source: "ImageProcessor")
-        logger.logDebug("Input: \(inputDir.path)", source: "ImageProcessor")
-        logger.logDebug("Output: \(outputDir.path)", source: "ImageProcessor")
-        #endif
-        
-        guard !hasActiveWork, !isClosing, gmStatus.isReady else { return }
-        let cancellationToken = ProcessingCancellationToken()
-        activeCancellationToken = cancellationToken
-        
+        guard !hasActiveWork, !isClosing, let engine = engineStatus.engine else { return }
+        let token = ProcessingCancellationToken()
+        activeCancellationToken = token
         stateManager.startProcessing()
         logger.logStartParameters(parameters)
-        
+
         activeProcessingTask = Task {
-            await processImagesAsync(
-                inputDir: inputDir,
-                outputDir: outputDir,
-                parameters: parameters,
-                cancellationToken: cancellationToken
-            )
-            if !isStopping {
-                activeProcessingTask = nil
-                activeCancellationToken = nil
+            defer {
+                if !isStopping {
+                    activeProcessingTask = nil
+                    activeCancellationToken = nil
+                }
+            }
+            do {
+                try await run(inputDir: inputDir, outputDir: outputDir, parameters: parameters,
+                              engine: engine, token: token)
+            } catch is CancellationError {
+                // The cancellation owner resets the UI after every worker is gone.
+            } catch {
+                guard !Task.isCancelled else { return }
+                if let error = error as? ProcessingError, case .workerUnavailable = error {
+                    engineStatus = .failed(error)
+                }
+                logger.logError(error.localizedDescription, source: "ImageProcessor")
+                stateManager.stopProcessing()
             }
         }
     }
-    
-    // MARK: - Private Processing Methods
-    
-    /// Main async processing implementation
-    private func processImagesAsync(
-        inputDir: URL,
-        outputDir: URL,
-        parameters: ProcessingParameters,
-        cancellationToken: ProcessingCancellationToken
-    ) async {
-        guard gmStatus.isReady else {
-            logger.logError(String(localized: "GMNotReady"), source: "ImageProcessor")
-            stateManager.stopProcessing()
-            return
-        }
-        
-        let dirResult = FileSystemHelper.createDirectory(at: outputDir)
-        if case .failure(let error) = dirResult {
-            #if DEBUG
-            logger.logDebug("Output directory creation failed: \(error)", source: "ImageProcessor")
-            #endif
-            logger.logError(error.localizedDescription, source: "ImageProcessor")
-            stateManager.stopProcessing()
-            return
-        }
-        
-        guard !Task.isCancelled else {
-            #if DEBUG
-            logger.logDebug("Processing task cancelled before directory processing", source: "ImageProcessor")
-            #endif
-            stateManager.stopProcessing()
-            return
-        }
-        
-        await processDirectoriesAsync(
-            inputDir: inputDir,
-            outputDir: outputDir,
-            parameters: parameters,
-            cancellationToken: cancellationToken
-        )
-    }
-    
-    /// Process directories with categorization
-    private func processDirectoriesAsync(
-        inputDir: URL,
-        outputDir: URL,
-        parameters: ProcessingParameters,
-        cancellationToken: ProcessingCancellationToken
-    ) async {
-        let loggerClosure = LoggerFactory.createLoggerClosure(from: logger)
-        
-        let analyzer = DirectoryAnalyzer(
-            logHandler: loggerClosure,
-            isProcessingCheck: { @Sendable in
-                await cancellationToken.canContinue()
-            }
-        )
-        
-        let scanResults = await analyzer.analyzeAsync(
-            inputDir: inputDir,
-            widthThreshold: parameters.widthThreshold
-        )
-        
-        guard !scanResults.isEmpty else {
-            #if DEBUG
-            logger.logDebug("No scan results available, stopping processing", source: "ImageProcessor")
-            #endif
-            stateManager.stopProcessing()
-            return
-        }
-        
-        let totalImages = scanResults.reduce(0) { $0 + $1.imageFiles.count }
-        stateManager.setTotalImages(totalImages)
-        logger.log(String(format: String(localized: "TotalImagesToProcess"), totalImages), level: .info, source: "ImageProcessor")
-        
-        #if DEBUG
-        logger.logDebug("Processing \(totalImages) total images across \(scanResults.count) directories", source: "ImageProcessor")
-        #endif
-        
-        // Check if any directory contains high resolution images
-        let hasHighResolution = scanResults.contains { $0.isHighResolution }
-        
-        let globalBatchImages = scanResults
-            .filter { $0.category == .globalBatch }
-            .flatMap(\.imageFiles)
-        
-        let (effectiveThreadCount, effectiveBatchSize) = autoCalculator.determineParameters(
-            parameters: parameters,
-            totalImages: totalImages,
-            hasHighResolution: hasHighResolution
-        )
-        
-        #if DEBUG
-        logger.logDebug("Effective parameters: threads=\(effectiveThreadCount), batchSize=\(effectiveBatchSize)\(hasHighResolution ? " [High Resolution Mode]" : "")", source: "ImageProcessor")
-        #endif
-        
-        let createResult = FileSystemHelper.createOutputDirectories(
-            scanResults: scanResults,
-            outputDir: outputDir
-        )
-        if case .failure(let error) = createResult {
-            #if DEBUG
-            logger.logDebug("Output directory setup failed: \(error)", source: "ImageProcessor")
-            #endif
-            logger.logError(error.localizedDescription, source: "ImageProcessor")
-            stateManager.stopProcessing()
-            return
-        }
-        
-        await processBatches(
-            scanResults: scanResults,
-            globalBatchImages: globalBatchImages,
-            outputDir: outputDir,
-            parameters: parameters,
-            effectiveThreadCount: effectiveThreadCount,
-            effectiveBatchSize: effectiveBatchSize,
-            cancellationToken: cancellationToken
-        )
-    }
-    
-    /// Process batches with controlled concurrency and work-stealing
-    private func processBatches(
-        scanResults: [DirectoryScanResult],
-        globalBatchImages: [URL],
-        outputDir: URL,
-        parameters: ProcessingParameters,
-        effectiveThreadCount: Int,
-        effectiveBatchSize: Int,
-        cancellationToken: ProcessingCancellationToken
-    ) async {
-        guard stateManager.isProcessing, !Task.isCancelled else {
-            #if DEBUG
-            logger.logDebug("Batch processing skipped due to cancellation or state", source: "ImageProcessor")
-            #endif
-            return
-        }
-        
-        let batchTasks = taskOrganizer.prepareBatchTasks(
-            scanResults: scanResults,
-            globalBatchImages: globalBatchImages,
-            outputDir: outputDir,
-            parameters: parameters,
-            effectiveThreadCount: effectiveThreadCount,
-            effectiveBatchSize: effectiveBatchSize
-        )
-        
-        guard !batchTasks.isEmpty else {
-            #if DEBUG
-            logger.logDebug("No batch tasks generated", source: "ImageProcessor")
-            #endif
-            return
-        }
-        
-        #if DEBUG
-        logger.logDebug("Generated \(batchTasks.count) batch tasks for concurrent processing", source: "ImageProcessor")
-        #endif
-        // Track which tasks are high-resolution global batches
-        var highResGlobalIndices = Set<Int>()
-        var currentIndex = 0
 
-        // Mark isolated tasks first (they're added first in prepareBatchTasks)
-        for result in scanResults where result.category == .isolated {
-            let subBatchCount = Int(ceil(Double(result.imageFiles.count) / Double(effectiveBatchSize)))
-            currentIndex += subBatchCount
+    private func run(inputDir: URL, outputDir: URL, parameters: ProcessingParameters,
+                     engine: EngineDescriptor, token: ProcessingCancellationToken) async throws {
+        let log = LoggerFactory.createLoggerClosure(from: logger)
+        let analyzer = DirectoryAnalyzer(logHandler: log, isProcessingCheck: { await token.canContinue() })
+        let scans = await analyzer.analyzeAsync(inputDir: inputDir, widthThreshold: parameters.widthThreshold)
+        try Task.checkCancellation()
+        let total = scans.reduce(0) { $0 + $1.imageFiles.count }
+        guard total > 0 else {
+            stateManager.stopProcessing()
+            return
         }
 
-        // Mark high-resolution global batch tasks
-        let highResGlobalResults = scanResults.filter {
-            $0.category == .globalBatch && $0.isHighResolution
-        }
-        if !highResGlobalResults.isEmpty {
-            let highResImageCount = highResGlobalResults.flatMap(\.imageFiles).count
-            let highResBatchCount = Int(ceil(Double(highResImageCount) / Double(effectiveBatchSize)))
-            for i in currentIndex ..< (currentIndex + highResBatchCount) {
-                highResGlobalIndices.insert(i)
-            }
-        }
-        // Initialize task queue with priority information
-        let loggerClosure = LoggerFactory.createLoggerClosure(from: logger)
-        let taskQueue = TaskQueue(logger: loggerClosure)
-        await taskQueue.initialize(with: batchTasks, highResGlobalIndices: highResGlobalIndices)
-        let gmPath = self.gmPath
-        let batchParameters = parameters
-        let cancellationCheck: @Sendable () async -> Bool = {
-            await cancellationToken.canContinue()
-        }
-        
-        var globalProcessedCount = 0
-        
-        await withTaskGroup(of: BatchResult.self) { group in
-            // Start worker threads
-            for threadId in 0 ..< effectiveThreadCount {
-                group.addTask {
-                    var localResults = BatchResult.empty
-                    
-                    // Work-stealing loop: keep processing until no tasks remain
-                    while !Task.isCancelled {
-                        // Get next task from queue (work-stealing enabled)
-                        guard let task = await taskQueue.getNextTask(threadId: threadId) else {
-                            break // No more tasks available
-                        }
-                        
-                        // Process the task
-                        let (processed, failed) = await ImageProcessor.processBatch(
-                            gmPath: gmPath,
-                            images: task.images,
-                            outputDir: task.outputDir,
-                            parameters: batchParameters,
-                            duplicateBaseNames: task.duplicateBaseNames,
-                            cancellationCheck: cancellationCheck,
-                            logger: loggerClosure
-                        )
-                        
-                        // Mark task completed
-                        await taskQueue.markCompleted()
-                        
-                        // Accumulate results for this thread
-                        localResults = BatchResult(
-                            processed: localResults.processed + processed,
-                            failed: localResults.failed + failed,
-                            isGlobal: task.isGlobal || localResults.isGlobal,
-                            globalProcessed: localResults.globalProcessed + (task.isGlobal ? processed : 0)
-                        )
-                        
-                        #if DEBUG
-                        let progress = await taskQueue.getProgress()
-                        loggerClosure(
-                            "Thread \(threadId) completed task: \(progress.completed)/\(progress.total) done, \(progress.remaining) remaining",
-                            .debug,
-                            "ImageProcessor"
-                        )
-                        #endif
-                    }
-                    
-                    return localResults
-                }
-            }
-            
-            // Collect results from all threads
-            for await result in group {
-                guard !Task.isCancelled, stateManager.isProcessing else { break }
-                
-                await stateManager.handleBatchCompletion(
-                    processedCount: result.processed,
-                    failedFiles: result.failed
-                )
-                
-                if result.isGlobal {
-                    globalProcessedCount += result.globalProcessed
-                }
-                
-                #if DEBUG
-                logger.logDebug("Worker thread completed: processed=\(result.processed), failed=\(result.failed.count)", source: "ImageProcessor")
-                #endif
-            }
-        }
-        
-        #if DEBUG
-        let stats = await taskQueue.getStatistics()
-        logger.logDebug("Work distribution: \(stats.distribution), steal operations: \(stats.stealCount)", source: "ImageProcessor")
-        #endif
-        
-        guard !Task.isCancelled, stateManager.isProcessing else {
-            #if DEBUG
-            logger.logDebug("Batch processing completed due to cancellation", source: "ImageProcessor")
-            #endif
-            return
-        }
-        
-        await handleProcessingCompletion(
-            scanResults: scanResults,
-            globalProcessedCount: globalProcessedCount
+        stateManager.setTotalImages(total)
+        logger.appendLog(String(format: String(localized: "TotalImagesToProcess"), total))
+        let (threads, batchSize) = AutoParameterCalculator(logger: logger).determineParameters(
+            parameters: parameters, totalImages: total, hasHighResolution: scans.contains(where: \.isHighResolution)
         )
+        try FileSystemHelper.createOutputDirectories(scanResults: scans, outputDir: outputDir).get()
+        let batches = BatchTaskOrganizer(logger: logger).prepareBatchTasks(
+            scanResults: scans, outputDir: outputDir, parameters: parameters,
+            effectiveThreadCount: threads, effectiveBatchSize: batchSize
+        )
+        let processor = BatchImageProcessor(executable: engine.executable, parameters: parameters,
+                                            cancellationToken: token, logger: log)
+        try await processor.run(batches, concurrency: threads) { [stateManager] url, failure in
+            stateManager.record(url, failure: failure)
+        }
+        try Task.checkCancellation()
+        await complete(scans)
     }
-    
-    /// Process single batch
-    nonisolated private static func processBatch(
-        gmPath: String,
-        images: [URL],
-        outputDir: URL,
-        parameters: ProcessingParameters,
-        duplicateBaseNames: Set<String>,
-        cancellationCheck: @escaping @Sendable () async -> Bool,
-        logger: (@Sendable (String, LogLevel, String?) -> Void)?
-    ) async -> (processed: Int, failed: [String]) {
-        let processor = BatchImageProcessor(
-            gmPath: gmPath,
-            widthThreshold: parameters.widthThreshold,
-            resizeHeight: parameters.resizeHeight,
-            quality: parameters.quality,
-            unsharpRadius: parameters.unsharpRadius,
-            unsharpSigma: parameters.unsharpSigma,
-            unsharpAmount: parameters.unsharpAmount,
-            unsharpThreshold: parameters.unsharpThreshold,
-            useGrayColorspace: parameters.useGrayColorspace,
-            cancellationCheck: cancellationCheck,
-            logger: logger
-        )
-        
-        return await processor.processBatch(
-            images: images,
-            outputDir: outputDir,
-            duplicateBaseNames: duplicateBaseNames
-        )
-    }
-    
-    /// Handle final completion
-    private func handleProcessingCompletion(
-        scanResults: [DirectoryScanResult],
-        globalProcessedCount: Int
-    ) async {
-        let elapsed = stateManager.getElapsedTime()
-        let duration = logger.formatProcessingTime(elapsed)
-        let (processedCount, failedFiles) = await stateManager.getAggregatedResults()
-        
-        #if DEBUG
-        logger.logDebug("Processing completion: processed=\(processedCount), failed=\(failedFiles.count), duration=\(elapsed)s", source: "ImageProcessor")
-        #endif
-        
-        if processedCount > 0 {
-            // Add per-directory results
-            scanResults
-                .filter { $0.category == .isolated }
-                .forEach { result in
-                    logger.log(String(format: String(localized: "ProcessedSubdir"), result.directoryURL.lastPathComponent), level: .success, source: "ImageProcessor")
-                }
-            
-            // Add global batch results
-            if globalProcessedCount > 0 {
-                logger.log(String(format: String(localized: "CompletedGlobalBatchWithCount"), globalProcessedCount), level: .success, source: "ImageProcessor")
+
+    private func complete(_ scans: [DirectoryScanResult]) async {
+        let duration = logger.formatProcessingTime(stateManager.getElapsedTime())
+        let success = stateManager.successCount
+        let failed = stateManager.failedCount
+        var globalCount = 0
+        for scan in scans {
+            let count = stateManager.successfulByDirectory[scan.directoryURL, default: 0]
+            if scan.category == .globalBatch {
+                globalCount += count
+            } else if count == scan.imageFiles.count {
+                logger.logSuccess(String(format: String(localized: "ProcessedSubdir"), scan.directoryURL.lastPathComponent))
             }
-            
-            // Add failure summary
-            if !failedFiles.isEmpty {
-                logger.log(String(format: String(localized: "FailedFiles"), failedFiles.count), level: .error, source: "ImageProcessor")
-                for item in failedFiles.prefix(10) {
-                    logger.log("  - \(item)", level: .error, source: "ImageProcessor")
-                }
-                
-                if failedFiles.count > 10 {
-                    logger.log("... \(failedFiles.count - 10) more", level: .error, source: "ImageProcessor")
-                }
-            }
-            
-            // Success: Total images processed
-            logger.log(String(format: String(localized: "TotalImagesProcessed"), processedCount), level: .info, source: "ImageProcessor")
-                
-            // Success: Processing time
-            logger.log(duration, level: .info, source: "ImageProcessor")
-                
-            // Success: Processing complete
-            logger.log(String(localized: "ProcessingComplete"), level: .success, source: "ImageProcessor")
         }
-        
-        // Ensure all logs are processed before marking completion
-        await logger.flushLogs()
+        if globalCount > 0 {
+            logger.logSuccess(String(format: String(localized: "CompletedGlobalBatchWithCount"), globalCount))
+        }
+
+        if failed > 0 {
+            for (file, error) in stateManager.failureDetails {
+                let name = file.deletingLastPathComponent().lastPathComponent + "/" + file.lastPathComponent
+                logger.logError("\(name) — \(error.localizedDescription)")
+            }
+            let remaining = failed - stateManager.failureDetails.count
+            if remaining > 0 { logger.logError(String(format: String(localized: "MoreFailedImages"), remaining)) }
+            logger.logError(String(format: String(localized: "ProcessingCompleteWithFailures"), success, failed))
+        } else {
+            logger.logSuccess(String(format: String(localized: "ProcessingCompleteSuccess"), success))
+        }
+        logger.appendLog(duration)
         guard !Task.isCancelled else { return }
-
-        Task {
-            try? await notificationManager.sendCompletionNotification(
-                processedCount: processedCount,
-                failedCount: failedFiles.count,
-                duration: duration
-            )
-        }
-        
-        // Mark tasks as finished with extended delay to show 100% progress
-        stateManager.markTasksFinished(withDelay: 700_000_000)
+        stateManager.markTasksFinished()
+        try? await notify(success, failed, duration)
     }
 }

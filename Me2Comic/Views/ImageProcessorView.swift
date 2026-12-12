@@ -54,9 +54,8 @@ struct ImageProcessorView: View {
     var body: some View {
         HStack(spacing: 0) {
             SidebarView(
-                gmStatus: imageProcessor.gmStatus,
-                onRetryDetection: { imageProcessor.retryGraphicsMagickDetection() },
-                isProcessing: stateManager.isProcessing,
+                engineStatus: imageProcessor.engineStatus,
+                onRetryDetection: { imageProcessor.checkEngine() },
                 selectedTab: $selectedTab,
                 showLogs: $showLogs,
                 logger: logger
@@ -95,7 +94,7 @@ struct ImageProcessorView: View {
                         selectedTab: selectedTab,
                         issues: validationIssues,
                         focusRequest: focusRequest,
-                        toolReady: imageProcessor.gmStatus.isReady && !imageProcessor.hasActiveWork,
+                        toolReady: imageProcessor.engineStatus.engine != nil && !imageProcessor.hasActiveWork,
                         onProcess: { startProcessing() },
                         onDirectorySelect: { handleDirectorySelectStart() }
                     )

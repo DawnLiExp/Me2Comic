@@ -17,7 +17,7 @@ final class LanguageSettings {
     let activeLanguage: String
     private(set) var pendingLanguage: String?
     @ObservationIgnored private let defaults: UserDefaults
-    static let supported = ["en", "zh-Hans", "zh-Hant", "ja"]
+    nonisolated static let supported = ["en", "zh-Hans", "zh-Hant", "ja"]
 
     init(defaults: UserDefaults = .standard,
          activeLanguage: String = Bundle.main.preferredLocalizations.first ?? "en") {
@@ -92,7 +92,7 @@ struct AboutView: View {
             // App Info Section
             appInfoSection
                 .padding(.top, 32)
-                .padding(.bottom, 40)
+                .padding(.bottom, 24)
             
             Divider()
                 .background(dividerColor)
@@ -140,6 +140,11 @@ struct AboutView: View {
                 Text(String(format: String(localized: "BuildVersionLabel"), displayBuildVersion))
                     .font(.system(size: 11))
                     .foregroundColor(tertiaryTextColor)
+                if let version = AppLifecycle.shared.engineVersion {
+                    Text(verbatim: version)
+                        .font(.system(size: 11))
+                        .foregroundColor(tertiaryTextColor)
+                }
             }
             
             // Copyright

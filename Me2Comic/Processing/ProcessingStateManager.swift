@@ -1,139 +1,65 @@
-//
-//  ProcessingStateManager.swift
-//  Me2Comic
-//
-//  处理状态管理：处理状态的唯一真实来源(SSOT)、进度追踪、聚合
-//
-
 import Foundation
 import Observation
 
-/// Thread-safe aggregation of batch processing results
-actor BatchResultAggregator {
-    private var totalProcessed = 0
-    private var failedFiles: [String] = []
-    
-    func addResult(processed: Int, failed: [String]) {
-        totalProcessed += processed
-        failedFiles.append(contentsOf: failed)
-    }
-    
-    func getResults() -> (processed: Int, failed: [String]) {
-        (totalProcessed, failedFiles)
-    }
-    
-    func reset() {
-        totalProcessed = 0
-        failedFiles.removeAll()
-    }
-}
-
-/// Manages processing state and progress for image batch operations
 @MainActor
 @Observable
-class ProcessingStateManager {
-    // MARK: - Published State
-    
-    var isProcessing = false
-    var totalImagesToProcess = 0
-    var currentProcessedImages = 0
-    var processingProgress = 0.0
-    var didFinishAllTasks = false
-    
-    // MARK: - Properties
-    
-    private(set) var processingStartTime: Date?
+final class ProcessingStateManager {
+    private(set) var isProcessing = false
+    private(set) var totalImagesToProcess = 0
+    private(set) var successCount = 0
+    private(set) var failedCount = 0
+    private(set) var failureDetails: [(URL, ImageFailure)] = []
+    private(set) var successfulByDirectory: [URL: Int] = [:]
+    private var startedAt = Date()
     private var completionTask: Task<Void, Never>?
-    private let batchResultAggregator = BatchResultAggregator()
-    
-    // MARK: - State Management
-    
-    /// Reset all processing state for new operation
-    func resetProcessingState() {
-        Task { await batchResultAggregator.reset() }
-        processingStartTime = Date()
-        totalImagesToProcess = 0
-        currentProcessedImages = 0
-        processingProgress = 0.0
+
+    var currentProcessedImages: Int { successCount + failedCount }
+    var processingProgress: Double {
+        guard totalImagesToProcess > 0 else { return 0 }
+        return Double(currentProcessedImages) / Double(totalImagesToProcess)
     }
-    
-    /// Reset UI state after processing completion
-    func resetUIState() {
+
+    func startProcessing() {
+        completionTask?.cancel()
+        isProcessing = true
+        startedAt = Date()
+        totalImagesToProcess = 0
+        successCount = 0
+        failedCount = 0
+        failureDetails.removeAll()
+        successfulByDirectory.removeAll()
+    }
+
+    func stopProcessing() {
         completionTask?.cancel()
         completionTask = nil
         isProcessing = false
-        totalImagesToProcess = 0
-        currentProcessedImages = 0
-        processingProgress = 0.0
     }
-    
-    /// Mark processing as started
-    func startProcessing() {
-        completionTask?.cancel()
-        completionTask = nil
-        isProcessing = true
-        resetProcessingState()
-    }
-    
-    /// Mark processing as stopped
-    func stopProcessing() {
-        resetUIState()
-    }
-    
-    // MARK: - Progress Updates
-    
-    /// Update total images to process
+
     func setTotalImages(_ count: Int) {
         totalImagesToProcess = count
     }
-    
-    /// Update progress after batch completion
-    /// - Parameters:
-    ///   - processedCount: Number of images processed in this batch
-    ///   - failedFiles: List of failed file names
-    func handleBatchCompletion(processedCount: Int, failedFiles: [String]) async {
-        await batchResultAggregator.addResult(
-            processed: processedCount,
-            failed: failedFiles
-        )
-        
-        currentProcessedImages += processedCount
-        processingProgress = totalImagesToProcess > 0
-            ? Double(currentProcessedImages) / Double(totalImagesToProcess)
-            : 0.0
-    }
-    
-    /// Get aggregated results
-    func getAggregatedResults() async -> (processed: Int, failed: [String]) {
-        await batchResultAggregator.getResults()
-    }
-    
-    /// Calculate elapsed processing time
-    func getElapsedTime() -> Int {
-        guard let startTime = processingStartTime else { return 0 }
-        return Int(Date().timeIntervalSince(startTime))
-    }
-    
-    /// Mark all tasks as finished with delay
-    /// - Parameter delay: Delay in nanoseconds before resetting state
-    func markTasksFinished(withDelay delay: UInt64 = 1_500_000_000) {
-        // Ensure 100% progress display without triggering didSet loops
-        if processingProgress < 1.0 {
-            processingProgress = 1.0
-            currentProcessedImages = totalImagesToProcess
+
+    func record(_ input: URL, failure: ImageFailure?) {
+        if let failure {
+            failedCount += 1
+            if failureDetails.count < 10 { failureDetails.append((input, failure)) }
+        } else {
+            successCount += 1
+            successfulByDirectory[input.deletingLastPathComponent(), default: 0] += 1
         }
-        didFinishAllTasks = true
-        
+    }
+
+    func getElapsedTime() -> Int {
+        Int(Date().timeIntervalSince(startedAt))
+    }
+
+    func markTasksFinished() {
         completionTask?.cancel()
         completionTask = Task {
-            // Wait for a short duration to allow UI to update to 100%
-            do { try await Task.sleep(nanoseconds: delay) } catch { return }
-            
-            // Only reset UI if still in processing state (not manually stopped)
-            if isProcessing {
-                resetUIState()
-            }
-            didFinishAllTasks = false
+            do { try await Task.sleep(for: .milliseconds(700)) } catch { return }
+            isProcessing = false
+            completionTask = nil
         }
     }
 }

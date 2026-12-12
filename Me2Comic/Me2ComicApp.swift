@@ -45,6 +45,9 @@ final class AppLifecycle: NSObject, NSWindowDelegate {
         let settings: AppSettingsStore
     }
     private var entries: [ObjectIdentifier: Entry] = [:]
+    var engineVersion: String? {
+        entries.values.lazy.compactMap { $0.processor.engineStatus.engine?.version }.first
+    }
     private var allowedClosures: Set<ObjectIdentifier> = []
     private var busy = false
     var isBusy: Bool { busy }
@@ -180,7 +183,7 @@ final class AppLifecycle: NSObject, NSWindowDelegate {
         } catch {
             for entry in targets {
                 entry.processor.isClosing = false
-                if entry.processor.gmStatus.isChecking { entry.processor.retryGraphicsMagickDetection() }
+                if entry.processor.engineStatus.isChecking { entry.processor.checkEngine() }
             }
             busy = false
             reportRestartError(error)

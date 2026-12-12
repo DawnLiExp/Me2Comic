@@ -10,15 +10,15 @@ import Foundation
 // MARK: - Processing Parameters
 
 /// Configuration for image processing
-struct ProcessingParameters {
+struct ProcessingParameters: Sendable {
     let widthThreshold: Int
     let resizeHeight: Int
     let quality: Int
     let threadCount: Int // Concurrent threads (0=auto, 1-physical CPU cores)
-    let unsharpRadius: Float
-    let unsharpSigma: Float
-    let unsharpAmount: Float
-    let unsharpThreshold: Float
+    let unsharpRadius: Double
+    let unsharpSigma: Double
+    let unsharpAmount: Double
+    let unsharpThreshold: Double
     let batchSize: Int // Images per batch (1-1000)
     let useGrayColorspace: Bool
 }

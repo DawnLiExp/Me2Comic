@@ -80,8 +80,9 @@ enum ProcessingParametersValidator {
             }
             return value
         }
-        func decimal(_ text: String, field: ParameterField) -> Float {
-            guard let value = Float(text), value.isFinite, value >= 0 else {
+        func decimal(_ text: String, field: ParameterField) -> Double {
+            // Preserve the accepted range, but pass the original decimal to the C API.
+            guard let value = Double(text), value >= 0, value <= Double(Float.greatestFiniteMagnitude) else {
                 issues.append(.init(field: field, error: .invalidUnsharpParameters))
                 return 0
             }
@@ -90,10 +91,10 @@ enum ProcessingParametersValidator {
         let width = integer(widthThreshold, field: .widthThreshold, range: 1...Int.max, error: .invalidWidthThreshold)
         let height = integer(resizeHeight, field: .resizeHeight, range: 1...Int.max, error: .invalidResizeHeight)
         let outputQuality = integer(quality, field: .quality, range: 1...100, error: .invalidQuality)
-        let radius: Float = enableUnsharp ? decimal(unsharpRadius, field: .unsharpRadius) : 0
-        let sigma: Float = enableUnsharp ? decimal(unsharpSigma, field: .unsharpSigma) : 0
-        let amount: Float = enableUnsharp ? decimal(unsharpAmount, field: .unsharpAmount) : 0
-        let threshold: Float = enableUnsharp ? decimal(unsharpThreshold, field: .unsharpThreshold) : 0
+        let radius: Double = enableUnsharp ? decimal(unsharpRadius, field: .unsharpRadius) : 0
+        let sigma: Double = enableUnsharp ? decimal(unsharpSigma, field: .unsharpSigma) : 0
+        let amount: Double = enableUnsharp ? decimal(unsharpAmount, field: .unsharpAmount) : 0
+        let threshold: Double = enableUnsharp ? decimal(unsharpThreshold, field: .unsharpThreshold) : 0
         let batch = threadCount == 0 ? 40 : integer(batchSize, field: .batchSize, range: 1...1000, error: .invalidBatchSize)
         guard issues.isEmpty else { return .init(parameters: nil, issues: issues) }
         return .init(parameters: ProcessingParameters(

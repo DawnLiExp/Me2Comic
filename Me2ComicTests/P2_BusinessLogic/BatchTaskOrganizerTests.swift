@@ -119,7 +119,6 @@ struct BatchTaskOrganizerTests {
 
         let tasks = organizer.prepareBatchTasks(
             scanResults: [scanResult],
-            globalBatchImages: [],
             outputDir: URL(fileURLWithPath: "/output"),
             parameters: params,
             effectiveThreadCount: 1,
@@ -129,7 +128,7 @@ struct BatchTaskOrganizerTests {
         // 3 images × batchSize 1 → 3 tasks，每个 task 都应携带完整的目录级重名集合
         #expect(tasks.count == 3)
         for task in tasks {
-            #expect(task.duplicateBaseNames.contains("cover"),
+            #expect(task.needsExtension(for: task.images[0]),
                     "每个 batch 的 duplicateBaseNames 必须包含 'cover'，不应因 batch 切分而丢失")
         }
     }
@@ -160,7 +159,6 @@ struct BatchTaskOrganizerTests {
 
         let tasks = organizer.prepareBatchTasks(
             scanResults: [scanResult],
-            globalBatchImages: [],
             outputDir: URL(fileURLWithPath: "/output"),
             parameters: params,
             effectiveThreadCount: 1,
@@ -196,7 +194,6 @@ struct BatchTaskOrganizerTests {
 
         let tasks = organizer.prepareBatchTasks(
             scanResults: [scanResult],
-            globalBatchImages: [],
             outputDir: URL(fileURLWithPath: "/output"),
             parameters: params,
             effectiveThreadCount: 1,
@@ -204,6 +201,6 @@ struct BatchTaskOrganizerTests {
         )
 
         #expect(tasks.count == 1)
-        #expect(tasks[0].duplicateBaseNames.contains("cover"))
+        #expect(tasks[0].needsExtension(for: images[0]))
     }
 }

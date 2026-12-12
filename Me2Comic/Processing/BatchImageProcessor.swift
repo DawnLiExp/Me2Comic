@@ -1,211 +1,130 @@
-//
-//  BatchImageProcessor.swift
-//  Me2Comic
-//
-//  批处理协调器：组件协调、流程控制、结果汇总
-//
-
 import Foundation
 
-/// Coordinates batch image processing workflow
-struct BatchImageProcessor {
-    // MARK: - Properties
-    
-    private let gmPath: String
-    private let widthThreshold: Int
-    private let resizeHeight: Int
-    private let quality: Int
-    private let unsharpRadius: Float
-    private let unsharpSigma: Float
-    private let unsharpAmount: Float
-    private let unsharpThreshold: Float
-    private let useGrayColorspace: Bool
-    private let cancellationCheck: @Sendable () async -> Bool
-    private let logger: (@Sendable (String, LogLevel, String?) -> Void)?
-    
-    // MARK: - Components
-    
-    private let processExecutor: GMProcessExecutor
-    private let commandBuilder: GMCommandBuilder
-    
-    // MARK: - Initialization
-    
-    init(
-        gmPath: String,
-        widthThreshold: Int,
-        resizeHeight: Int,
-        quality: Int,
-        unsharpRadius: Float,
-        unsharpSigma: Float,
-        unsharpAmount: Float,
-        unsharpThreshold: Float,
-        useGrayColorspace: Bool,
-        cancellationCheck: @escaping @Sendable () async -> Bool = { !Task.isCancelled },
-        logger: (@Sendable (String, LogLevel, String?) -> Void)? = nil
-    ) {
-        self.gmPath = gmPath
-        self.widthThreshold = widthThreshold
-        self.resizeHeight = resizeHeight
-        self.quality = quality
-        self.unsharpRadius = unsharpRadius
-        self.unsharpSigma = unsharpSigma
-        self.unsharpAmount = unsharpAmount
-        self.unsharpThreshold = unsharpThreshold
-        self.useGrayColorspace = useGrayColorspace
-        self.cancellationCheck = cancellationCheck
-        self.logger = logger
-        
-        // Initialize components
-        self.processExecutor = GMProcessExecutor(
-            gmPath: gmPath,
-            logger: logger
-        )
-        
-        self.commandBuilder = GMCommandBuilder(
-            widthThreshold: widthThreshold,
-            resizeHeight: resizeHeight,
-            quality: quality,
-            unsharpRadius: unsharpRadius,
-            unsharpSigma: unsharpSigma,
-            unsharpAmount: unsharpAmount,
-            unsharpThreshold: unsharpThreshold,
-            useGrayColorspace: useGrayColorspace,
-            logger: logger
-        )
-    }
-    
-    // MARK: - Public Methods
-    
-    /// Process batch of images
-    /// - Parameters:
-    ///   - images: Array of image URLs to process
-    ///   - outputDir: Output directory for processed images
-    ///   - duplicateBaseNames: Pre-computed set of base names appearing more than once
-    ///     across the full source directory. Must be computed before batch splitting.
-    /// - Returns: Tuple of (processed count, failed filenames)
-    func processBatch(images: [URL], outputDir: URL, duplicateBaseNames: Set<String>) async -> (processed: Int, failed: [String]) {
-        guard !images.isEmpty, !Task.isCancelled else {
-            return (0, [])
-        }
-        
-        #if DEBUG
-        logger?("Starting batch processing for \(images.count) images", .debug, "BatchImageProcessor")
-        #endif
-        
-        // Fetch image dimensions
-        let dimensions = await ImageIOHelper.getBatchImageDimensionsAsync(
-            imagePaths: images.map(\.path),
-            asyncCancellationCheck: cancellationCheck,
-            logger: logger
-        )
-        
-        guard await cancellationCheck(), !dimensions.isEmpty else {
-            #if DEBUG
-            logger?("Batch processing cancelled or no dimensions retrieved", .debug, "BatchImageProcessor")
-            #endif
-            return (0, images.map(\.lastPathComponent))
-        }
-        
-        #if DEBUG
-        logger?("Retrieved dimensions for \(dimensions.count)/\(images.count) images", .debug, "BatchImageProcessor")
-        #endif
-        
-        return await executeBatch(
-            images: images,
-            dimensions: dimensions,
-            outputDir: outputDir,
-            duplicateBaseNames: duplicateBaseNames
-        )
-    }
-    
-    // MARK: - Private Methods
-    
-    /// Execute batch processing with GraphicsMagick
-    private func executeBatch(
-        images: [URL],
-        dimensions: [String: (width: Int, height: Int)],
-        outputDir: URL,
-        duplicateBaseNames: Set<String>
-    ) async -> (processed: Int, failed: [String]) {
-        let pathManager = PathCollisionManager(logger: logger)
-        
-        // Prepare command generator closure
-        let commandGenerator: (FileHandle) async -> Result<Void, ProcessingError> = { [self] fileHandle in
-            await self.generateAndWriteCommands(
-                to: fileHandle,
-                images: images,
-                dimensions: dimensions,
-                outputDir: outputDir,
-                pathManager: pathManager,
-                duplicateBaseNames: duplicateBaseNames
-            )
-        }
-        
-        // Execute batch process
-        let executionResult = await processExecutor.executeBatch(
-            commandGenerator: commandGenerator
-        )
-        
-        switch executionResult {
-        case .success:
-            // Commands were written successfully
-            let processedCount = dimensions.count
-            let failedFiles = images.compactMap { image in
-                dimensions[image.path] == nil ? image.lastPathComponent : nil
-            }
-            return (processedCount, failedFiles)
-            
-        case .failure:
-            return (0, images.map(\.lastPathComponent))
-        }
-    }
-    
-    /// Generate and write processing commands
-    private func generateAndWriteCommands(
-        to fileHandle: FileHandle,
-        images: [URL],
-        dimensions: [String: (width: Int, height: Int)],
-        outputDir: URL,
-        pathManager: PathCollisionManager,
-        duplicateBaseNames: Set<String>
-    ) async -> Result<Void, ProcessingError> {
-        // duplicateBaseNames is pre-computed at directory level in BatchTaskOrganizer
-        // to ensure correctness even when same-named files are split across batches
-        
-        for image in images {
-            guard await cancellationCheck() else {
-                return .failure(.processingCancelled)
-            }
-            
-            guard let dims = dimensions[image.path] else {
-                #if DEBUG
-                logger?("Missing dimensions for image: \(image.lastPathComponent)", .debug, "BatchImageProcessor")
-                #endif
-                continue
-            }
-            
-            // Build commands for this image
-            let commands = await commandBuilder.buildProcessingCommands(
-                for: image,
-                dimensions: dims,
-                outputDir: outputDir,
-                pathManager: pathManager,
-                duplicateBaseNames: duplicateBaseNames
-            )
-            
-            // Write each command
-            for command in commands {
-                let writeResult = await processExecutor.writeCommand(command, to: fileHandle)
-                if case .failure(let error) = writeResult {
-                    return .failure(error)
+struct BatchImageProcessor: Sendable {
+    let executable: URL
+    let parameters: ProcessingParameters
+    let cancellationToken: ProcessingCancellationToken
+    let logger: (@Sendable (String, LogLevel, String?) -> Void)?
+
+    typealias Completion = @MainActor @Sendable (URL, ImageFailure?) -> Void
+
+    func run(_ batches: [BatchTask], concurrency: Int, onResult: @escaping Completion) async throws {
+        let plans = try await prepare(batches)
+        let queue = TaskQueue(logger: logger)
+        await queue.initialize(with: batches)
+
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for index in 0..<min(concurrency, batches.count) {
+                group.addTask {
+                    var consumer = Consumer(executable: executable)
+                    do {
+                        while let batch = await queue.getNextTask(threadId: index) {
+                            for input in batch.images {
+                                try Task.checkCancellation()
+                                guard let plan = plans[input] else {
+                                    await onResult(input, ImageFailure(stage: .read, detail: ""))
+                                    continue
+                                }
+                                let failure: ImageFailure?
+                                switch plan {
+                                case .success(let image): failure = try await consumer.process(image)
+                                case .failure(let error): failure = error
+                                }
+                                await onResult(input, failure)
+                            }
+                            await queue.markCompleted()
+                        }
+                    } catch {
+                        _ = await consumer.worker?.finish(terminate: true)
+                        throw error
+                    }
+                    _ = await consumer.worker?.finish()
                 }
             }
-            
-            #if DEBUG
-            logger?("Generated \(commands.count) command(s) for \(image.lastPathComponent)", .debug, "BatchImageProcessor")
-            #endif
+            // Propagate startup failures immediately, cancelling sibling consumers.
+            for try await _ in group {}
         }
-        
-        return .success(())
+    }
+
+    // Reserve names in input order before concurrent work can change who wins a
+    // collision (e.g. "cover-1.jpg" and the right page of "cover.png").
+    private func prepare(_ batches: [BatchTask]) async throws -> [URL: Result<ImagePlan, ImageFailure>] {
+        let inputs = batches.flatMap(\.images)
+        let dimensions = await ImageIOHelper.getBatchImageDimensionsAsync(
+            imagePaths: inputs.map(\.path),
+            asyncCancellationCheck: { await cancellationToken.canContinue() },
+            logger: logger
+        )
+        guard await cancellationToken.canContinue() else { throw CancellationError() }
+
+        let paths = PathCollisionManager(logger: logger)
+        var originals = Set<String>()
+        for url in inputs {
+            try Task.checkCancellation()
+            originals.insert(url.resolvingSymlinksInPath().path.lowercased())
+        }
+        var plans: [URL: Result<ImagePlan, ImageFailure>] = [:]
+        for batch in batches {
+            for input in batch.images {
+                try Task.checkCancellation()
+                guard let size = dimensions[input.path] else { continue }
+                let folder = batch.outputDir.appendingPathComponent(input.deletingLastPathComponent().lastPathComponent)
+                let plan = await ImagePlan.make(
+                    input: input, dimensions: size, directory: folder, duplicate: batch.needsExtension(for: input),
+                    parameters: parameters, paths: paths
+                )
+                if plan.destinations.contains(where: { originals.contains($0.resolvingSymlinksInPath().path.lowercased()) }) {
+                    plans[input] = .failure(ImageFailure(stage: .inputConflict, detail: ""))
+                } else {
+                    plans[input] = .success(plan)
+                }
+            }
+        }
+        return plans
+    }
+
+    private struct Consumer {
+        let executable: URL
+        var worker: WorkerConnection?
+
+        mutating func process(_ plan: ImagePlan) async throws -> ImageFailure? {
+            let connection: WorkerConnection
+            if let worker {
+                connection = worker
+            } else {
+                do {
+                    (connection, _) = try await WorkerConnection.start(at: executable)
+                } catch {
+                    try Task.checkCancellation()
+                    throw ProcessingError.workerUnavailable(error.localizedDescription)
+                }
+                worker = connection
+            }
+
+            defer { plan.discardStagedFiles() }
+            let result: ImageResult
+            do {
+                result = try await connection.process(plan.job)
+            } catch {
+                // Reap before cleaning files. Never repeat the job that crashed the worker.
+                let exit = await connection.finish(terminate: true)
+                worker = nil
+                try Task.checkCancellation()
+                return ImageFailure(stage: .worker, detail: exit.detail)
+            }
+
+            try Task.checkCancellation()
+            if let failure = result.failure { return failure }
+            do {
+                try plan.commit()
+                return nil
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch let failure as ImageFailure {
+                return failure
+            } catch {
+                return ImageFailure(stage: .commit, detail: error.localizedDescription)
+            }
+        }
     }
 }

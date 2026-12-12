@@ -8,7 +8,7 @@
 import Foundation
 
 /// Priority levels for batch processing tasks
-enum TaskPriority: Int, Comparable {
+enum TaskPriority: Int, Comparable, Sendable {
     case high = 0 // Isolated directories (double-page, requires splitting)
     case medium = 1 // High-resolution global batch
     case normal = 2 // Normal-resolution global batch
@@ -59,19 +59,11 @@ actor TaskQueue {
     
     // MARK: - Task Management
     
-    /// Initialize queue with prioritized tasks
-    func initialize(with tasks: [BatchTask], highResGlobalIndices: Set<Int> = []) {
+    func initialize(with tasks: [BatchTask]) {
         self.tasks = tasks.enumerated().map { index, task in
-            let priority: TaskPriority = if !task.isGlobal {
-                .high // Isolated directories
-            } else if highResGlobalIndices.contains(index) {
-                .medium // High-resolution global batch
-            } else {
-                .normal // Normal-resolution global batch
-            }
-            return PrioritizedTask(task: task, priority: priority, index: index)
+            PrioritizedTask(task: task, priority: task.priority, index: index)
         }
-        
+
         // Sort by priority first, then by estimated cost (largest first), maintain stable order for same priority
         self.tasks.sort { lhs, rhs in
             if lhs.priority != rhs.priority {

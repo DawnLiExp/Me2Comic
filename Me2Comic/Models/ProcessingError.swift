@@ -9,17 +9,9 @@ import Foundation
 
 /// Unified error type for all processing operations
 enum ProcessingError: Error, Sendable {
-    // MARK: - GraphicsMagick Errors
-    
-    /// GraphicsMagick not found at any known location
-    case graphicsMagickNotFound
-    /// GraphicsMagick verification failed
-    case graphicsMagickVerificationFailed(details: String)
-    /// GraphicsMagick is not ready (e.g., not found or verification failed at app start)
-    case graphicsMagickNotReady
-    /// GraphicsMagick command execution failed
-    case graphicsMagickExecutionFailed(exitCode: Int32, stderr: String?)
-    
+    case workerMissing
+    case workerUnavailable(String)
+
     // MARK: - File System Errors
     
     /// Failed to create directory
@@ -37,19 +29,6 @@ enum ProcessingError: Error, Sendable {
     case imageDimensionsUnavailable(path: String)
     /// Failed to create image source
     case imageSourceCreationFailed(path: String)
-    /// Invalid image format or corrupted file
-    case invalidImageFormat(path: String)
-    
-    // MARK: - Process I/O Errors
-    
-    /// Failed to write command to process pipe
-    case pipeWriteFailed(POSIXError: POSIXError)
-    /// Process pipe broken (SIGPIPE)
-    case pipeBroken
-    /// Process I/O timeout
-    case processIOTimeout
-    /// Failed to encode command to UTF-8
-    case commandEncodingFailed
     
     // MARK: - Validation Errors
     
@@ -66,56 +45,32 @@ enum ProcessingError: Error, Sendable {
 extension ProcessingError: LocalizedError {
     var errorDescription: String? {
         switch self {
-        case .graphicsMagickNotFound:
-            return String(localized: "GMNotFoundViaWhich")
-            
-        case .graphicsMagickNotReady:
-            return String(localized: "GMNotReady")
-            
-        case .graphicsMagickVerificationFailed(let details):
-            return String(format: String(localized: "GMExecutionFailed"), details)
-            
-        case .graphicsMagickExecutionFailed(let exitCode, let stderr):
-            let baseMessage = String(localized: "GMExecutionException")
-            if let stderr, !stderr.isEmpty {
-                return "\(baseMessage): \(stderr)"
-            }
-            return "\(baseMessage) (exit code: \(exitCode))"
-            
+        case .workerMissing:
+            return String(localized: "WorkerMissing")
+        case .workerUnavailable(let details):
+            return String(format: String(localized: "WorkerUnavailable"), details)
+
         case .directoryCreationFailed(let path, let underlyingError):
-            return String(localized: "CannotCreateOutputDir", defaultValue: "\(path): \(underlyingError.localizedDescription)")
+            return String(format: String(localized: "CannotCreateOutputDir"), path) + " (" + underlyingError.localizedDescription + ")"
             
         case .directoryReadFailed(let path, let underlyingError):
             return String(format: String(localized: "ErrorReadingDirectory"), path) + ": " + underlyingError.localizedDescription
             
         case .fileNotFound(let path):
-            return String(format: String(localized: "ErrorScanningDirectory"), path, String(localized: "FileNotFound"))
+            return String(format: String(localized: "ErrorScanningDirectory"), path) + " (" + String(localized: "FileNotFound") + ")"
             
         case .filePropertiesUnavailable(let path):
-            return String(format: String(localized: "ErrorScanningDirectory"), path, String(localized: "CannotReadFileProperties"))
+            return String(format: String(localized: "ErrorScanningDirectory"), path) + " (" + String(localized: "CannotReadFileProperties") + ")"
             
         case .imageDimensionsUnavailable(let path),
-             .imageSourceCreationFailed(let path),
-             .invalidImageFormat(let path):
-            return String(format: String(localized: "ErrorScanningDirectory"), path, String(localized: "InvalidImageFormat"))
-            
-        case .pipeWriteFailed(let posixError):
-            return String(localized: "GMExecutionException") + ": " + posixError.localizedDescription
-            
-        case .pipeBroken:
-            return String(localized: "GMExecutionException") + ": Pipe broken"
-            
-        case .processIOTimeout:
-            return String(localized: "GMExecutionException") + ": Process I/O timeout"
-            
-        case .commandEncodingFailed:
-            return String(localized: "GMExecutionException") + ": Command encoding failed"
+             .imageSourceCreationFailed(let path):
+            return String(format: String(localized: "ErrorScanningDirectory"), path) + " (" + String(localized: "InvalidImageFormat") + ")"
             
         case .invalidParameter(let parameter, let reason):
             return "\(parameter): \(reason)"
             
         case .noImagesFound(let directory):
-            return String(localized: "NoImagesInDir", defaultValue: "\(directory)")
+            return String(format: String(localized: "NoImagesInDir"), directory)
             
         case .processingCancelled:
             return String(localized: "ProcessingStopped")
@@ -123,39 +78,20 @@ extension ProcessingError: LocalizedError {
     }
 }
 
-// MARK: - Error Context Helper
-
-/// Helper to provide additional context for errors
-struct ErrorContext: Sendable {
-    let file: String
-    let function: String
-    let line: Int
-    
-    init(file: String = #file, function: String = #function, line: Int = #line) {
-        self.file = (file as NSString).lastPathComponent
-        self.function = function
-        self.line = line
-    }
-    
-    var description: String {
-        "\(file):\(line) in \(function)"
-    }
-}
-
-// MARK: - Result Extensions
-
-extension Result where Failure == ProcessingError {
-    /// Log error if present using the provided logger
-    @discardableResult
-    func logIfError(
-        _ logger: (@Sendable (String, LogLevel, String?) -> Void)?,
-        context: ErrorContext? = nil
-    ) -> Self {
-        if case .failure(let error) = self {
-            let message = error.localizedDescription
-            let source = context?.description
-            logger?(message, .error, source)
+extension ImageFailure: LocalizedError {
+    var errorDescription: String? {
+        let message: String
+        switch stage {
+        case .read: message = String(localized: "ImageReadFailed")
+        case .crop: message = String(localized: "ImageCropFailed")
+        case .resize: message = String(localized: "ImageResizeFailed")
+        case .grayscale: message = String(localized: "ImageGrayscaleFailed")
+        case .sharpen: message = String(localized: "ImageSharpenFailed")
+        case .write: message = String(localized: "ImageWriteFailed")
+        case .commit: message = String(localized: "ImageCommitFailed")
+        case .worker: message = String(localized: "WorkerInterrupted")
+        case .inputConflict: message = String(localized: "ImageInputConflict")
         }
-        return self
+        return detail.isEmpty ? message : "\(message) (\(detail))"
     }
 }

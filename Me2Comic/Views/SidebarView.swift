@@ -12,9 +12,8 @@ import SwiftUI
 
 /// Navigation sidebar containing app branding, system status, and controls
 struct SidebarView: View {
-    let gmStatus: GraphicsMagickStatus
+    let engineStatus: EngineStatus
     let onRetryDetection: () -> Void
-    let isProcessing: Bool
     @Binding var selectedTab: String
     @Binding var showLogs: Bool
     var logger: ProcessingLogger
@@ -52,9 +51,11 @@ struct SidebarView: View {
                 }
                 .padding(.vertical, 30)
                 
-                StatusIndicator(status: gmStatus, onRetry: onRetryDetection)
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 20)
+                if case .failed(let error) = engineStatus {
+                    EngineErrorView(error: error, onRetry: onRetryDetection)
+                        .padding(.horizontal, 20)
+                        .padding(.bottom, 20)
+                }
                 
                 Divider()
                     .background(Color.textMuted.opacity(0.2))
@@ -134,59 +135,33 @@ struct SidebarView: View {
     }
 }
 
-// MARK: - Status Indicator
-
-struct StatusIndicator: View {
-    let status: GraphicsMagickStatus
+private struct EngineErrorView: View {
+    let error: ProcessingError
     let onRetry: () -> Void
     @State private var showDetails = false
 
-    private var color: Color {
-        switch status {
-        case .checking: .textMuted
-        case .ready: .successGreen
-        case .failed: .errorRed
-        }
-    }
-
-    private var summary: String {
-        switch status {
-        case .checking: String(localized: "Detecting")
-        case .ready: String(localized: "Ready")
-        case .failed(.graphicsMagickNotFound): String(localized: "GMNotInstalledBrief")
-        case .failed: String(localized: "GMVerificationFailedBrief")
-        }
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                Image(systemName: status.isReady ? "checkmark.circle.fill" : (status.isChecking ? "clock" : "exclamationmark.triangle.fill"))
-                    .foregroundStyle(color)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("GraphicsMagick").font(.system(size: 12, weight: .medium)).foregroundStyle(Color.textLight)
-                    Text(summary)
-                        .font(.system(size: 11)).foregroundStyle(color)
-                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
+            Label("EngineUnavailable", systemImage: "exclamationmark.triangle.fill")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Color.errorRed)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Button("ErrorDetails") { showDetails = true }
+                    .popover(isPresented: $showDetails) {
+                        Text(error.localizedDescription)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: 320, alignment: .leading)
+                            .padding()
+                    }
+                Spacer()
+                Button("RetryDetection", action: onRetry)
             }
-            if case .failed(let error) = status {
-                HStack {
-                    Button("ErrorDetails") { showDetails = true }
-                        .popover(isPresented: $showDetails) {
-                            Text(error.localizedDescription).textSelection(.enabled)
-                                .frame(maxWidth: 320, alignment: .leading).padding()
-                        }
-                    Spacer(minLength: 0)
-                    Button("RetryDetection", action: onRetry)
-                }
-                .font(.system(size: 11))
-            }
+            .font(.system(size: 11))
         }
         .padding(12)
         .background(Color.bgTertiary.opacity(0.2), in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(color.opacity(0.3)))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.errorRed.opacity(0.3)))
     }
 }
 

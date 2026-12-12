@@ -19,7 +19,9 @@ struct AppLifecycleTests {
         return window
     }
     private func processor() -> LifecycleProcessor {
-        LifecycleProcessor(stateManager: ProcessingStateManager(), logger: ProcessingLogger(), detector: { .success("/fixture/gm") })
+        LifecycleProcessor(stateManager: ProcessingStateManager(), logger: ProcessingLogger(), detector: {
+            .success(EngineDescriptor(executable: URL(fileURLWithPath: "/fixture/worker"), version: "fixture"))
+        })
     }
     private func defaults() -> UserDefaults {
         UserDefaults(suiteName: "Me2Comic.lifecycle.tests.\(UUID())")!

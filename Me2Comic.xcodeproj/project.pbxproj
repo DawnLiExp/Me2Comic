@@ -19,8 +19,8 @@
 		FC7950B42E68B59900F891B3 /* FileSystemHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC7950B32E68B59700F891B3 /* FileSystemHelper.swift */; };
 		FC7950B62E68C14800F891B3 /* PathCollisionManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC7950B52E68C14600F891B3 /* PathCollisionManager.swift */; };
 		FC7950B82E68C16300F891B3 /* ProcessOutputCollector.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC7950B72E68C16100F891B3 /* ProcessOutputCollector.swift */; };
-		FC7950BA2E68C16E00F891B3 /* GMProcessExecutor.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC7950B92E68C16C00F891B3 /* GMProcessExecutor.swift */; };
-		FC7950BC2E68C17F00F891B3 /* GMCommandBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC7950BB2E68C17D00F891B3 /* GMCommandBuilder.swift */; };
+		FC7950BA2E68C16E00F891B3 /* ManagedChildProcess.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC7950B92E68C16C00F891B3 /* ManagedChildProcess.swift */; };
+		FC7950BC2E68C17F00F891B3 /* ImagePlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC7950BB2E68C17D00F891B3 /* ImagePlan.swift */; };
 		FC9051092E75E50D0007EB2D /* ThemeManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC9051082E75E50B0007EB2D /* ThemeManager.swift */; };
 		FC9092EC2DFEC37700867319 /* ImageIO.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = FC9092EB2DFEC37700867319 /* ImageIO.framework */; };
 		FC91CC6C2EA522BB00955736 /* CPUMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC91CC6B2EA522BB00955736 /* CPUMonitor.swift */; };
@@ -47,8 +47,8 @@
 		FCE51AC82F59DBAA005E37D2 /* TaskQueueTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCE51ABB2F59DBAA005E37D2 /* TaskQueueTests.swift */; };
 		FCE51AC92F59DBAA005E37D2 /* AutoParameterCalculatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCE51ABD2F59DBAA005E37D2 /* AutoParameterCalculatorTests.swift */; };
 		FCE51ACA2F59DBAA005E37D2 /* BatchTaskOrganizerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCE51ABE2F59DBAA005E37D2 /* BatchTaskOrganizerTests.swift */; };
-		FCE51ACB2F59DBAA005E37D2 /* GMCommandBuilderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCE51AC02F59DBAA005E37D2 /* GMCommandBuilderTests.swift */; };
-		FCE51ACC2F59DBAA005E37D2 /* GraphicsMagickHelperTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCE51AC12F59DBAA005E37D2 /* GraphicsMagickHelperTests.swift */; };
+		FCE51ACB2F59DBAA005E37D2 /* ImagePlanTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCE51AC02F59DBAA005E37D2 /* ImagePlanTests.swift */; };
+		FCE51ACC2F59DBAA005E37D2 /* WorkerConnectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCE51AC12F59DBAA005E37D2 /* WorkerConnectionTests.swift */; };
 		FCE51ACD2F59DBAA005E37D2 /* ParametersValidatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCE51AC22F59DBAA005E37D2 /* ParametersValidatorTests.swift */; };
 		FCEAFA602E60DA7B008575D6 /* ProcessingStateManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCEAFA5F2E60DA78008575D6 /* ProcessingStateManager.swift */; };
 		FCEAFA622E60DA9C008575D6 /* ProcessingLogger.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCEAFA612E60DA9A008575D6 /* ProcessingLogger.swift */; };
@@ -56,7 +56,7 @@
 		FCEAFA662E60DACE008575D6 /* AutoParameterCalculator.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCEAFA652E60DACB008575D6 /* AutoParameterCalculator.swift */; };
 		FCEAFA682E60DD11008575D6 /* ProcessingTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCEAFA672E60DD04008575D6 /* ProcessingTypes.swift */; };
 		FCED85302DD1B89500E299D1 /* ImageProcessor.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCED852F2DD1B89500E299D1 /* ImageProcessor.swift */; };
-		FCF717182DF49EFA001999BD /* GraphicsMagickHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCF717172DF49EF6001999BD /* GraphicsMagickHelper.swift */; };
+		FCF717182DF49EFA001999BD /* WorkerConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCF717172DF49EF6001999BD /* WorkerConnection.swift */; };
 		FCFCBCE92E24D92C00312F32 /* DirectoryAnalyzer.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCFCBCE72E24D92C00312F32 /* DirectoryAnalyzer.swift */; };
 		FCAC0001ABCD000100000002 /* LanguageSettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCAC0001ABCD000100000001 /* LanguageSettingsTests.swift */; };
 		FCAC0001ABCD000100000004 /* AppLifecycleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCAC0001ABCD000100000003 /* AppLifecycleTests.swift */; };
@@ -107,8 +107,8 @@
 		FC7950B32E68B59700F891B3 /* FileSystemHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileSystemHelper.swift; sourceTree = "<group>"; };
 		FC7950B52E68C14600F891B3 /* PathCollisionManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PathCollisionManager.swift; sourceTree = "<group>"; };
 		FC7950B72E68C16100F891B3 /* ProcessOutputCollector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProcessOutputCollector.swift; sourceTree = "<group>"; };
-		FC7950B92E68C16C00F891B3 /* GMProcessExecutor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GMProcessExecutor.swift; sourceTree = "<group>"; };
-		FC7950BB2E68C17D00F891B3 /* GMCommandBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GMCommandBuilder.swift; sourceTree = "<group>"; };
+		FC7950B92E68C16C00F891B3 /* ManagedChildProcess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManagedChildProcess.swift; sourceTree = "<group>"; };
+		FC7950BB2E68C17D00F891B3 /* ImagePlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImagePlan.swift; sourceTree = "<group>"; };
 		FC9051082E75E50B0007EB2D /* ThemeManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemeManager.swift; sourceTree = "<group>"; };
 		FC9092EB2DFEC37700867319 /* ImageIO.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = ImageIO.framework; path = System/Library/Frameworks/ImageIO.framework; sourceTree = SDKROOT; };
 		FC91CC6B2EA522BB00955736 /* CPUMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CPUMonitor.swift; sourceTree = "<group>"; };
@@ -137,8 +137,8 @@
 		FCE51ABB2F59DBAA005E37D2 /* TaskQueueTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskQueueTests.swift; sourceTree = "<group>"; };
 		FCE51ABD2F59DBAA005E37D2 /* AutoParameterCalculatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutoParameterCalculatorTests.swift; sourceTree = "<group>"; };
 		FCE51ABE2F59DBAA005E37D2 /* BatchTaskOrganizerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BatchTaskOrganizerTests.swift; sourceTree = "<group>"; };
-		FCE51AC02F59DBAA005E37D2 /* GMCommandBuilderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GMCommandBuilderTests.swift; sourceTree = "<group>"; };
-		FCE51AC12F59DBAA005E37D2 /* GraphicsMagickHelperTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GraphicsMagickHelperTests.swift; sourceTree = "<group>"; };
+		FCE51AC02F59DBAA005E37D2 /* ImagePlanTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImagePlanTests.swift; sourceTree = "<group>"; };
+		FCE51AC12F59DBAA005E37D2 /* WorkerConnectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkerConnectionTests.swift; sourceTree = "<group>"; };
 		FCE51AC22F59DBAA005E37D2 /* ParametersValidatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParametersValidatorTests.swift; sourceTree = "<group>"; };
 		FCEAFA5F2E60DA78008575D6 /* ProcessingStateManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProcessingStateManager.swift; sourceTree = "<group>"; };
 		FCEAFA612E60DA9A008575D6 /* ProcessingLogger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProcessingLogger.swift; sourceTree = "<group>"; };
@@ -146,7 +146,7 @@
 		FCEAFA652E60DACB008575D6 /* AutoParameterCalculator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutoParameterCalculator.swift; sourceTree = "<group>"; };
 		FCEAFA672E60DD04008575D6 /* ProcessingTypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProcessingTypes.swift; sourceTree = "<group>"; };
 		FCED852F2DD1B89500E299D1 /* ImageProcessor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageProcessor.swift; sourceTree = "<group>"; };
-		FCF717172DF49EF6001999BD /* GraphicsMagickHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GraphicsMagickHelper.swift; sourceTree = "<group>"; };
+		FCF717172DF49EF6001999BD /* WorkerConnection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkerConnection.swift; sourceTree = "<group>"; };
 		FCFCBCE72E24D92C00312F32 /* DirectoryAnalyzer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectoryAnalyzer.swift; sourceTree = "<group>"; };
 		FCAC0001ABCD000100000001 /* LanguageSettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanguageSettingsTests.swift; sourceTree = "<group>"; };
 		FCAC0001ABCD000100000003 /* AppLifecycleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLifecycleTests.swift; sourceTree = "<group>"; };
@@ -194,9 +194,9 @@
 		FC0D171C2E6AB32700353B5F /* GraphicsMagick */ = {
 			isa = PBXGroup;
 			children = (
-				FC7950BB2E68C17D00F891B3 /* GMCommandBuilder.swift */,
-				FC7950B92E68C16C00F891B3 /* GMProcessExecutor.swift */,
-				FCF717172DF49EF6001999BD /* GraphicsMagickHelper.swift */,
+				FC7950BB2E68C17D00F891B3 /* ImagePlan.swift */,
+				FC7950B92E68C16C00F891B3 /* ManagedChildProcess.swift */,
+				FCF717172DF49EF6001999BD /* WorkerConnection.swift */,
 			);
 			path = GraphicsMagick;
 			sourceTree = "<group>";
@@ -342,8 +342,8 @@
 		FCE51AC32F59DBAA005E37D2 /* PureLogic */ = {
 			isa = PBXGroup;
 			children = (
-				FCE51AC02F59DBAA005E37D2 /* GMCommandBuilderTests.swift */,
-				FCE51AC12F59DBAA005E37D2 /* GraphicsMagickHelperTests.swift */,
+				FCE51AC02F59DBAA005E37D2 /* ImagePlanTests.swift */,
+				FCE51AC12F59DBAA005E37D2 /* WorkerConnectionTests.swift */,
 				FCE51AC22F59DBAA005E37D2 /* ParametersValidatorTests.swift */,
 			);
 			path = PureLogic;
@@ -506,8 +506,8 @@
 				FCE51ACA2F59DBAA005E37D2 /* BatchTaskOrganizerTests.swift in Sources */,
 				FCAC0001ABCD000100000002 /* LanguageSettingsTests.swift in Sources */,
 				FCAC0001ABCD000100000004 /* AppLifecycleTests.swift in Sources */,
-				FCE51ACB2F59DBAA005E37D2 /* GMCommandBuilderTests.swift in Sources */,
-				FCE51ACC2F59DBAA005E37D2 /* GraphicsMagickHelperTests.swift in Sources */,
+				FCE51ACB2F59DBAA005E37D2 /* ImagePlanTests.swift in Sources */,
+				FCE51ACC2F59DBAA005E37D2 /* WorkerConnectionTests.swift in Sources */,
 				FCE51ACD2F59DBAA005E37D2 /* ParametersValidatorTests.swift in Sources */,
 			);
 		};
@@ -522,7 +522,7 @@
 				FCD6E2E42E7305AB006E3B1E /* ProcessButtonView.swift in Sources */,
 				FC91CC6E2EA522D900955736 /* CPUUsageChartView.swift in Sources */,
 				FC9B10012F9D000100CA11CE /* ProcessingCancellationToken.swift in Sources */,
-				FC7950BC2E68C17F00F891B3 /* GMCommandBuilder.swift in Sources */,
+				FC7950BC2E68C17F00F891B3 /* ImagePlan.swift in Sources */,
 				FCEAFA642E60DAAD008575D6 /* BatchTaskOrganizer.swift in Sources */,
 				FC460C3E2E6C92D200C1E621 /* SystemInfoHelper.swift in Sources */,
 				FCEAFA602E60DA7B008575D6 /* ProcessingStateManager.swift in Sources */,
@@ -531,7 +531,7 @@
 				FCEAFA622E60DA9C008575D6 /* ProcessingLogger.swift in Sources */,
 				FC7950B62E68C14800F891B3 /* PathCollisionManager.swift in Sources */,
 				FCA94A172E43C43A00CC23BC /* ParametersValidator.swift in Sources */,
-				FCF717182DF49EFA001999BD /* GraphicsMagickHelper.swift in Sources */,
+				FCF717182DF49EFA001999BD /* WorkerConnection.swift in Sources */,
 				FCB5716B2E019566004A6D48 /* ImageIOHelper.swift in Sources */,
 				FCD6E2DC2E730358006E3B1E /* DirectorySelectorView.swift in Sources */,
 				FC74A4E62E75F49200EC1D39 /* VisualEffectView.swift in Sources */,
@@ -539,7 +539,7 @@
 				FC00E6772E6D74D700C3ABB2 /* TaskQueue.swift in Sources */,
 				FC7950B42E68B59900F891B3 /* FileSystemHelper.swift in Sources */,
 				FCD6E2E82E730608006E3B1E /* ProcessingView.swift in Sources */,
-				FC7950BA2E68C16E00F891B3 /* GMProcessExecutor.swift in Sources */,
+				FC7950BA2E68C16E00F891B3 /* ManagedChildProcess.swift in Sources */,
 				FC91CC6C2EA522BB00955736 /* CPUMonitor.swift in Sources */,
 				FCD13BC82E431E0F003A8023 /* AboutView.swift in Sources */,
 				FC7950B02E6892DF00F891B3 /* ProcessingError.swift in Sources */,
