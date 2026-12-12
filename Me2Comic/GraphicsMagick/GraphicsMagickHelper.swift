@@ -9,17 +9,18 @@ import Foundation
 
 /// `GraphicsMagickHelper` provides utility functions for interacting with the GraphicsMagick command-line tool.
 class GraphicsMagickHelper {
-    /// Verify GraphicsMagick installation and return executable path
-    /// - Parameter logger: Logger closure for status messages
-    /// - Returns: Result with GM path on success or error on failure
+    /// Prefer the app's own copy. Ordinary Xcode builds can still use a local installation.
     static func verifyGraphicsMagickAsync(
+        in bundle: Bundle = .main,
         logger: (@Sendable (String, LogLevel, String?) -> Void)?
     ) async -> Result<String, ProcessingError> {
         do {
             try Task.checkCancellation()
             let knownPaths = ["/opt/homebrew/bin/gm", "/usr/local/bin/gm", "/usr/bin/gm"]
             let path: String
-            if let known = knownPaths.first(where: { FileManager.default.fileExists(atPath: $0) }) {
+            if let embedded = bundle.url(forAuxiliaryExecutable: "gm") {
+                path = embedded.path
+            } else if let known = knownPaths.first(where: { FileManager.default.fileExists(atPath: $0) }) {
                 path = known
             } else {
                 var environment = ProcessInfo.processInfo.environment
@@ -64,91 +65,6 @@ class GraphicsMagickHelper {
             return (status, String(decoding: data, as: UTF8.self))
         } onCancel: {
             child.cancel()
-        }
-    }
-
-    /// Attempts to detect the GraphicsMagick executable path by checking common installation locations.
-    /// If not found in known paths, it falls back to using the `which` command.
-    /// - Parameter logHandler: A closure to handle log messages during the detection process.
-    /// - Returns: The detected path to the GraphicsMagick executable, or `nil` if not found.
-    static func detectGMPathSafely(logHandler: (String) -> Void) -> String? {
-        let knownPaths = ["/opt/homebrew/bin/gm", "/usr/local/bin/gm", "/usr/bin/gm"]
-
-        for path in knownPaths {
-            if FileManager.default.fileExists(atPath: path) {
-                return path
-            }
-        }
-
-        return detectGMPathViaWhich(logHandler: logHandler)
-    }
-
-    /// Detects the GraphicsMagick executable path using the `which` command.
-    /// - Parameter logHandler: A closure to handle log messages.
-    /// - Returns: The detected path to the GraphicsMagick executable, or `nil` if not found.
-    private static func detectGMPathViaWhich(logHandler: (String) -> Void) -> String? {
-        let whichTask = Process()
-        whichTask.executableURL = URL(fileURLWithPath: "/usr/bin/which")
-        whichTask.arguments = ["gm"]
-
-        var env = ProcessInfo.processInfo.environment
-        let homebrewPaths = ["/opt/homebrew/bin", "/usr/local/bin"]
-        let originalPath = env["PATH"] ?? ""
-        env["PATH"] = homebrewPaths.joined(separator: ":") + ":" + originalPath
-        whichTask.environment = env
-
-        let pipe = Pipe()
-        whichTask.standardOutput = pipe
-        whichTask.standardError = pipe
-
-        do {
-            try whichTask.run()
-            whichTask.waitUntilExit()
-
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            guard whichTask.terminationStatus == 0,
-                  let output = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
-                  !output.isEmpty
-            else {
-                logHandler(String(localized: "GMNotFoundViaWhich"))
-                return nil
-            }
-            return output
-        } catch {
-            logHandler(String(localized: "GMWhichCommandFailed"))
-            return nil
-        }
-    }
-
-    /// Verifies the GraphicsMagick installation by running `gm --version`.
-    /// - Parameters:
-    ///   - gmPath: The path to the GraphicsMagick executable.
-    ///   - logHandler: A closure to handle log messages.
-    /// - Returns: Result indicating success or failure with error details.
-    static func verifyGraphicsMagick(gmPath: String, logHandler: (String) -> Void) -> Result<Void, ProcessingError> {
-        let task = Process()
-        task.executableURL = URL(fileURLWithPath: gmPath)
-        task.arguments = ["--version"]
-        let pipe = Pipe()
-        task.standardOutput = pipe
-        task.standardError = pipe
-
-        do {
-            try task.run()
-            task.waitUntilExit()
-            let outputData = pipe.fileHandleForReading.readDataToEndOfFile()
-            let outputMessage = String(data: outputData, encoding: .utf8) ?? String(localized: "CannotReadOutput")
-
-            if task.terminationStatus != 0 {
-                logHandler(String(localized: "GMExecutionFailed"))
-                return .failure(.graphicsMagickVerificationFailed(details: outputMessage))
-            } else {
-                logHandler(String(localized: "GraphicsMagickVersion", defaultValue: "\(outputMessage)"))
-                return .success(())
-            }
-        } catch {
-            logHandler(String(localized: "GMExecutionException"))
-            return .failure(.graphicsMagickVerificationFailed(details: error.localizedDescription))
         }
     }
 

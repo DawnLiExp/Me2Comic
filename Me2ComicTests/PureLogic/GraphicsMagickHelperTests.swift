@@ -138,6 +138,20 @@ struct GraphicsMagickStatusTests {
 
 @Suite("依赖检测子进程回收")
 struct GraphicsMagickProbeTests {
+    @Test("优先验证新位置的 App 内置 gm")
+    func bundledExecutable() async throws {
+        let manager = FileManager.default
+        let app = manager.temporaryDirectory.appendingPathComponent("移动后 \(UUID()).app")
+        let gm = app.appendingPathComponent("Contents/MacOS/gm")
+        try manager.createDirectory(at: gm.deletingLastPathComponent(), withIntermediateDirectories: true)
+        defer { try? manager.removeItem(at: app) }
+        try manager.createSymbolicLink(at: gm, withDestinationURL: URL(fileURLWithPath: "/usr/bin/true"))
+
+        let bundle = try #require(Bundle(url: app))
+        let result = await GraphicsMagickHelper.verifyGraphicsMagickAsync(in: bundle, logger: nil)
+        #expect(try result.get() == gm.path)
+    }
+
     @Test("检测同时排空输出，保留失败退出码", .timeLimit(.minutes(1)))
     func outputAndFailure() async throws {
         let verbose = try await GraphicsMagickHelper.runProbe(executable: "/usr/bin/head", arguments: ["-c", "131072", "/dev/zero"])

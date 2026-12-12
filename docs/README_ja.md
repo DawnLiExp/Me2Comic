@@ -16,7 +16,7 @@ Me2Comic は macOS 向けの GUI ツールで、GraphicsMagick を外部コマ�
 
 ## 特徴
 
-• JPG/JPEG/PNG → JPG のバッチ変換  
+• JPG/JPEG/PNG/WebP/BMP → JPG のバッチ変換<br>
 • 超大画像の自動分割（右側優先）  
 • パラメータ制御  
 • マルチスレッド処理  
@@ -29,12 +29,13 @@ Me2Comic は macOS 向けの GUI ツールで、GraphicsMagick を外部コマ�
 ## 動作環境
 
 - macOS 14.0 以降
-- Swift 6
-- GraphicsMagick のインストールが必要:
+- 通常のビルドでは Mac にインストールした GraphicsMagick を使用します。`brew install graphicsmagick` で導入できます。
 
-```shell
-  brew install graphicsmagick
-```
+### GraphicsMagick 同梱版のローカルビルド
+
+Xcode 26（Swift 6）、CMake、NASM、pkg-config を用意し、リポジトリのルートで [`./scripts/build-portable.sh`](../scripts/build-portable.sh) を実行します。スクリプトが依存ライブラリをダウンロードしてビルドし、Intel と Apple シリコンの両方に対応した `output/portable/Me2Comic.app` を作成します。アプリ全体をコピーすれば、コピー先の Mac に `gm` や画像コーデックを追加する必要はありません。
+
+この試験版はアドホック署名済みで、未公証です。サードパーティのライセンスはアプリ内の `Contents/Resources/ThirdPartyNotices.txt` にあります。
 
 ## ディレクトリ構造例
 

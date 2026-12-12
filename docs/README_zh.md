@@ -16,7 +16,7 @@ Me2Comic 是一款 macOS 图形界面工具，调用 GraphicsMagick 批量转换
 
 ## 主要功能
 
-• 批量转换JPG/JPEG/PNG图片到JPG  
+• 将 JPG、JPEG、PNG、WebP、BMP 批量转换为 JPG<br>
 • 各项参数调节  
 • 多线程  
 • 自动裁切超设定阀值图片，均分为两个单页  
@@ -28,15 +28,15 @@ Me2Comic 是一款 macOS 图形界面工具，调用 GraphicsMagick 批量转换
 
 ## 系统要求
 
-- macOS 14.0+
-- Swift 6
-- GraphicsMagick:
+- macOS 14.0 及以上版本
+- 常规构建使用本机的 GraphicsMagick，可通过 `brew install graphicsmagick` 安装。
 
-## 安装依赖：
+### 本地构建内置 GraphicsMagick 的版本
 
-```shell
-brew install graphicsmagick
-```
+在装有 Xcode 26（Swift 6）、CMake、NASM 和 pkg-config 的 Mac 上，从仓库根目录执行 [`./scripts/build-portable.sh`](../scripts/build-portable.sh)。脚本会下载并编译依赖，生成适用于 Intel 和 Apple 芯片的 `output/portable/Me2Comic.app`。将整个 App 复制到目标 Mac 即可，无需另装 `gm` 或图片编解码库。
+
+此实验版本采用临时签名，未公证。第三方许可见包内的 `Contents/Resources/ThirdPartyNotices.txt`。
+
 ## 目录结构示意图
 
 支持两种输入模式：

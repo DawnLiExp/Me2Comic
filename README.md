@@ -16,7 +16,7 @@ Me2Comic is a macOS GUI tool that calls GraphicsMagick to batch convert and crop
 
 ## Features
 
-• Batch convert JPG/JPEG/PNG → JPG  
+• Batch convert JPG/JPEG/PNG/WebP/BMP → JPG<br>
 • Auto-split oversize images (right priority)   
 • Parameter controls  
 • Multi-threading  
@@ -29,12 +29,13 @@ Me2Comic is a macOS GUI tool that calls GraphicsMagick to batch convert and crop
 ## Requirements
 
 - macOS 14.0+
-- Swift 6
-- GraphicsMagick:
+- Standard builds use a local GraphicsMagick installation (`brew install graphicsmagick`).
 
-```shell
-  brew install graphicsmagick
-```
+### Local build with bundled GraphicsMagick
+
+With Xcode 26 (Swift 6), CMake, NASM and pkg-config installed, run [`./scripts/build-portable.sh`](scripts/build-portable.sh) from the repository root. The script downloads and builds the dependencies and produces `output/portable/Me2Comic.app` for Intel and Apple silicon. Copy the entire app to the destination Mac. It includes `gm` and its image codecs.
+
+This experimental build is ad-hoc signed and unnotarized. Third-party notices are in `Contents/Resources/ThirdPartyNotices.txt` inside the app.
 
 ## Directory Structure Diagram
 

@@ -549,34 +549,6 @@
         }
       }
     },
-    "CannotReadOutput" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Failed to parse the output of the command"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "コマンドの出力結果を解析できませんでした"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法解析命令的输出结果"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "無法解析指令的輸出結果"
-          }
-        }
-      }
-    },
     "ClearLogsCount" : {
       "comment" : "清理日志 (%d)",
       "localizations" : {
@@ -1057,35 +1029,6 @@
         }
       }
     },
-    "GMWhichCommandFailed" : {
-      "comment" : "`which gm` command failed",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Failed to execute `which gm`. It might be due to permission or PATH issues."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "`which gm` コマンドの実行に失敗しました。パーミッションや環境変数が原因の可能性があります。"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "尝试执行 `which gm` 命令时失败，可能是权限或环境变量问题。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "執行 `which gm` 指令時失敗，可能是權限或環境變數的問題。"
-          }
-        }
-      }
-    },
     "GraphicsMagick" : {
       "localizations" : {
         "ja" : {
@@ -1104,34 +1047,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "GraphicsMagick"
-          }
-        }
-      }
-    },
-    "GraphicsMagickVersion" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "GraphicsMagick version: %@"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "GraphicsMagickバージョン:%@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "GraphicsMagick 版本：%@"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "GraphicsMagick 版本：%@"
           }
         }
       }
