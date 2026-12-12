@@ -60,6 +60,8 @@
 		FCFCBCE92E24D92C00312F32 /* DirectoryAnalyzer.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCFCBCE72E24D92C00312F32 /* DirectoryAnalyzer.swift */; };
 		FCAC0001ABCD000100000002 /* LanguageSettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCAC0001ABCD000100000001 /* LanguageSettingsTests.swift */; };
 		FCAC0001ABCD000100000004 /* AppLifecycleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCAC0001ABCD000100000003 /* AppLifecycleTests.swift */; };
+		AA8300010000000000000001 /* Me2ComicWorker in Embed Worker */ = {isa = PBXBuildFile; fileRef = AA8300010000000000000002 /* Me2ComicWorker */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		AA8300010000000000000003 /* ThirdPartyNotices.txt in Resources */ = {isa = PBXBuildFile; fileRef = AA8300010000000000000004 /* ThirdPartyNotices.txt */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -70,7 +72,26 @@
 			remoteGlobalIDString = FCB9B0C32DBDFD4500110511;
 			remoteInfo = Me2Comic;
 		};
+		AA8300010000000000000005 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = FCB9B0BC2DBDFD4500110511 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = AA8300010000000000000006;
+			remoteInfo = Me2ComicWorker;
+		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		AA8300010000000000000007 /* Embed Worker */ = {
+			isa = PBXCopyFilesBuildPhase;
+			dstPath = "";
+			dstSubfolderSpec = 6;
+			files = (
+				AA8300010000000000000001 /* Me2ComicWorker in Embed Worker */,
+			);
+			name = "Embed Worker";
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		FC00E6762E6D74D500C3ABB2 /* TaskQueue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskQueue.swift; sourceTree = "<group>"; };
@@ -129,7 +150,22 @@
 		FCFCBCE72E24D92C00312F32 /* DirectoryAnalyzer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectoryAnalyzer.swift; sourceTree = "<group>"; };
 		FCAC0001ABCD000100000001 /* LanguageSettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanguageSettingsTests.swift; sourceTree = "<group>"; };
 		FCAC0001ABCD000100000003 /* AppLifecycleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLifecycleTests.swift; sourceTree = "<group>"; };
+		AA8300010000000000000002 /* Me2ComicWorker */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; path = Me2ComicWorker; sourceTree = BUILT_PRODUCTS_DIR; };
+		AA8300010000000000000004 /* ThirdPartyNotices.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = ThirdPartyNotices.txt; path = output/engine/ThirdPartyNotices.txt; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		AA8300010000000000000008 /* Me2ComicWorker */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Me2ComicWorker;
+			sourceTree = "<group>";
+		};
+		AA8300010000000000000009 /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Shared;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		FC141A4E2F585BAA00C85663 /* Frameworks */ = {
@@ -212,6 +248,7 @@
 			isa = PBXGroup;
 			children = (
 				FCB9B0CB2DBDFD4700110511 /* Assets.xcassets */,
+				AA8300010000000000000004 /* ThirdPartyNotices.txt */,
 				FC39697D2DCE290B006BB484 /* Localizations */,
 			);
 			path = Resources;
@@ -237,6 +274,8 @@
 			isa = PBXGroup;
 			children = (
 				FCB9B0C62DBDFD4500110511 /* Me2Comic */,
+				AA8300010000000000000008 /* Me2ComicWorker */,
+				AA8300010000000000000009 /* Shared */,
 				FCE51AC42F59DBAA005E37D2 /* Me2ComicTests */,
 				FC9092EA2DFEC37700867319 /* Frameworks */,
 				FCB9B0C52DBDFD4500110511 /* Products */,
@@ -247,6 +286,7 @@
 			isa = PBXGroup;
 			children = (
 				FCB9B0C42DBDFD4500110511 /* Me2Comic.app */,
+				AA8300010000000000000002 /* Me2ComicWorker */,
 				FC141A512F585BAA00C85663 /* Me2ComicTests.xctest */,
 			);
 			name = Products;
@@ -364,13 +404,35 @@
 				FCB9B0C02DBDFD4500110511 /* Sources */,
 				FCB9B0C12DBDFD4500110511 /* Frameworks */,
 				FCB9B0C22DBDFD4500110511 /* Resources */,
+				AA8300010000000000000007 /* Embed Worker */,
 			);
 			buildRules = (
+			);
+			dependencies = (
+				AA830001000000000000000A /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				AA8300010000000000000009 /* Shared */,
 			);
 			name = Me2Comic;
 			productName = Me2Comic;
 			productReference = FCB9B0C42DBDFD4500110511 /* Me2Comic.app */;
 			productType = "com.apple.product-type.application";
+		};
+		AA8300010000000000000006 /* Me2ComicWorker */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AA830001000000000000000B /* Build configuration list for PBXNativeTarget "Me2ComicWorker" */;
+			buildPhases = (
+				AA830001000000000000000C /* Sources */,
+			);
+			fileSystemSynchronizedGroups = (
+				AA8300010000000000000008 /* Me2ComicWorker */,
+				AA8300010000000000000009 /* Shared */,
+			);
+			name = Me2ComicWorker;
+			productName = Me2ComicWorker;
+			productReference = AA8300010000000000000002 /* Me2ComicWorker */;
+			productType = "com.apple.product-type.tool";
 		};
 /* End PBXNativeTarget section */
 
@@ -408,6 +470,7 @@
 			projectRoot = "";
 			targets = (
 				FCB9B0C32DBDFD4500110511 /* Me2Comic */,
+				AA8300010000000000000006 /* Me2ComicWorker */,
 				FC141A502F585BAA00C85663 /* Me2ComicTests */,
 			);
 		};
@@ -423,6 +486,7 @@
 			isa = PBXResourcesBuildPhase;
 			files = (
 				FCB9B0CC2DBDFD4700110511 /* Assets.xcassets in Resources */,
+				AA8300010000000000000003 /* ThirdPartyNotices.txt in Resources */,
 				FC40C69E2F55C5EA00B96519 /* Localizable.xcstrings in Resources */,
 			);
 		};
@@ -489,6 +553,11 @@
 				FCD6E2E22E73057E006E3B1E /* MainContentView.swift in Sources */,
 			);
 		};
+		AA830001000000000000000C /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -496,6 +565,11 @@
 			isa = PBXTargetDependency;
 			target = FCB9B0C32DBDFD4500110511 /* Me2Comic */;
 			targetProxy = FC141A552F585BAA00C85663 /* PBXContainerItemProxy */;
+		};
+		AA830001000000000000000A /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = AA8300010000000000000006 /* Me2ComicWorker */;
+			targetProxy = AA8300010000000000000005 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -546,7 +620,6 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
-				ARCHS = x86_64;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
 				CLANG_ANALYZER_LOCALIZABILITY_NONLOCALIZED = YES;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -618,7 +691,6 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
-				ARCHS = x86_64;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
 				CLANG_ANALYZER_LOCALIZABILITY_NONLOCALIZED = YES;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -671,7 +743,7 @@
 				MACOSX_DEPLOYMENT_TARGET = 13.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
-				ONLY_ACTIVE_ARCH = YES;
+				ONLY_ACTIVE_ARCH = NO;
 				SDKROOT = macosx;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_COMPILATION_MODE = wholemodule;
@@ -682,7 +754,6 @@
 		FCB9B0D42DBDFD4700110511 /* Debug configuration for PBXNativeTarget "Me2Comic" */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ARCHS = x86_64;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Me2Comic/Me2Comic.entitlements;
@@ -717,7 +788,6 @@
 		FCB9B0D52DBDFD4700110511 /* Release configuration for PBXNativeTarget "Me2Comic" */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ARCHS = x86_64;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Me2Comic/Me2Comic.entitlements;
@@ -745,12 +815,52 @@
 				LLVM_LTO = YES;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MARKETING_VERSION = 0.9.8;
-				ONLY_ACTIVE_ARCH = YES;
+				ONLY_ACTIVE_ARCH = NO;
 				PRODUCT_BUNDLE_IDENTIFIER = me2.comic.me2comic;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = macosx;
 				SWIFT_DISABLE_SAFETY_CHECKS = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		AA830001000000000000000D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Automatic;
+				DEAD_CODE_STRIPPING = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				HEADER_SEARCH_PATHS = "$(SRCROOT)/output/engine/include/$(CURRENT_ARCH)";
+				LIBRARY_SEARCH_PATHS = "$(SRCROOT)/output/engine/lib";
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				OTHER_LDFLAGS = ("-lGraphicsMagickWand", "-lGraphicsMagick", "-lwebpmux", "-lwebp", "-lsharpyuv", "-ljpeg", "-lpng16", "-lz", );
+				PRODUCT_BUNDLE_IDENTIFIER = me2.comic.me2comic.worker;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_OBJC_BRIDGING_HEADER = Me2ComicWorker/ImageEngine.h;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		AA830001000000000000000E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Automatic;
+				DEAD_CODE_STRIPPING = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				HEADER_SEARCH_PATHS = "$(SRCROOT)/output/engine/include/$(CURRENT_ARCH)";
+				LIBRARY_SEARCH_PATHS = "$(SRCROOT)/output/engine/lib";
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				OTHER_LDFLAGS = ("-lGraphicsMagickWand", "-lGraphicsMagick", "-lwebpmux", "-lwebp", "-lsharpyuv", "-ljpeg", "-lpng16", "-lz", );
+				PRODUCT_BUNDLE_IDENTIFIER = me2.comic.me2comic.worker;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_OBJC_BRIDGING_HEADER = Me2ComicWorker/ImageEngine.h;
 				SWIFT_VERSION = 6.0;
 			};
 			name = Release;
@@ -779,6 +889,14 @@
 			buildConfigurations = (
 				FCB9B0D42DBDFD4700110511 /* Debug configuration for PBXNativeTarget "Me2Comic" */,
 				FCB9B0D52DBDFD4700110511 /* Release configuration for PBXNativeTarget "Me2Comic" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		AA830001000000000000000B /* Build configuration list for PBXNativeTarget "Me2ComicWorker" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AA830001000000000000000D /* Debug */,
+				AA830001000000000000000E /* Release */,
 			);
 			defaultConfigurationName = Release;
 		};
