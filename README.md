@@ -6,7 +6,7 @@
 
 [English](README.md) | [中文](docs/README_zh.md) | [日本語](docs/README_ja.md)
 
-Me2Comic is a macOS GUI tool that calls GraphicsMagick to batch convert and crop images, prioritizing quality while reducing file size. It started as a weekend side project for processing comic images and experimenting with Swift. Now it's open-sourced under the MIT license—feel free to explore, tweak it, or just take a look. 🍻
+Me2Comic is a macOS GUI tool with an embedded GraphicsMagick engine to batch convert and crop images, prioritizing quality while reducing file size. It started as a weekend side project for processing comic images and experimenting with Swift. Now it's open-sourced under the MIT license—feel free to explore, tweak it, or just take a look. 🍻
 
 <div style="display: flex; justify-content: space-between; gap: 20px;">
   <img src="docs/screenshot1.png" style="border: none; width: 32%;" />
@@ -28,14 +28,15 @@ Me2Comic is a macOS GUI tool that calls GraphicsMagick to batch convert and crop
 
 ## Requirements
 
-- macOS 14.0+
-- Standard builds use a local GraphicsMagick installation (`brew install graphicsmagick`).
+macOS 14.0 or later on Intel or Apple silicon. Copy the entire `Me2Comic.app` to your Mac. The app includes GraphicsMagick and the image codecs it uses.
 
-### Local build with bundled GraphicsMagick
+Me2Comic counts each source image once, including two-page spreads. A new conversion replaces the previous JPEG only after encoding succeeds. If you stop processing, completed pages stay in the output folder. Me2Comic refuses to overwrite source images.
 
-With Xcode 26 (Swift 6), CMake, NASM and pkg-config installed, run [`./scripts/build-portable.sh`](scripts/build-portable.sh) from the repository root. The script downloads and builds the dependencies and produces `output/portable/Me2Comic.app` for Intel and Apple silicon. Copy the entire app to the destination Mac. It includes `gm` and its image codecs.
+### Building from source
 
-This experimental build is ad-hoc signed and unnotarized. Third-party notices are in `Contents/Resources/ThirdPartyNotices.txt` inside the app.
+Use Xcode 26, CMake and pkg-config. From the repository root, run [`./scripts/prepare-engine.sh`](scripts/prepare-engine.sh) before opening the project in Xcode. The script downloads verified source archives, builds static libraries for both architectures and reuses them on subsequent builds. It builds NASM locally if needed.
+
+[`./scripts/build-portable.sh`](scripts/build-portable.sh) runs the preparation step, archives the app and writes a Universal app and ZIP to `output/worker/`. This build is ad-hoc signed and unnotarized. Third-party licenses are included in `Contents/Resources/ThirdPartyNotices.txt`.
 
 ## Directory Structure Diagram
 

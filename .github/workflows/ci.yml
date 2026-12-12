@@ -8,9 +8,15 @@ jobs:
     runs-on: macOS-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build
+      - name: Prepare native build tools
         run: |
-          xcodebuild \
-            -project Me2Comic.xcodeproj \
-            -scheme Me2Comic \
-            clean build
+          command -v cmake || brew install cmake
+          command -v pkg-config || brew install pkgconf
+      - name: Build dependencies
+        run: ./scripts/prepare-engine.sh
+      - name: Test app and embedded worker
+        run: |
+          xcodebuild test -project Me2Comic.xcodeproj -scheme Me2Comic \
+            -destination 'platform=macOS' -parallel-testing-enabled NO
+      - name: Verify universal archive
+        run: ./scripts/build-portable.sh

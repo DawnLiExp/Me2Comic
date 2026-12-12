@@ -54,22 +54,19 @@ jobs:
             echo "notes=No release notes provided." >> $GITHUB_OUTPUT
           fi
 
-      - name: Archive Application
+      - name: Prepare native build tools
         run: |
-          xcodebuild archive \
-            -project Me2Comic.xcodeproj \
-            -scheme Me2Comic \
-            -destination "generic/platform=macOS" \
-            -archivePath build/Me2Comic.xcarchive \
-            CODE_SIGN_IDENTITY="" \
-            CODE_SIGNING_REQUIRED=NO
-
-      - name: Create ZIP Package
+          command -v cmake || brew install cmake
+          command -v pkg-config || brew install pkgconf
+      - name: Build and verify universal package
+        env:
+          RELEASE_TAG: ${{ steps.get_version.outputs.version || steps.set_version.outputs.version }}
         run: |
-          APP_PATH="build/Me2Comic.xcarchive/Products/Applications/Me2Comic.app"
-          ZIP_NAME="Me2Comic-${{ steps.get_version.outputs.version || steps.set_version.outputs.version }}.zip"
-          ditto -c -k --keepParent "$APP_PATH" "$ZIP_NAME"
-          ls -lh "$ZIP_NAME"
+          ./scripts/build-portable.sh
+          APP=output/worker/Me2Comic.app
+          VERSION=$(plutil -extract CFBundleShortVersionString raw "$APP/Contents/Info.plist")
+          [[ "$RELEASE_TAG" == "v$VERSION" ]] || { echo "Tag does not match v$VERSION"; exit 1; }
+          cp "output/worker/Me2Comic-$VERSION-universal.zip" "Me2Comic-$RELEASE_TAG.zip"
 
       - name: Create Release
         uses: ncipollo/release-action@v1

@@ -6,7 +6,7 @@
 
 [English](../README.md) | [中文](README_zh.md) | [日本語](README_ja.md)
 
-Me2Comic 是一款 macOS 图形界面工具，调用 GraphicsMagick 批量转换与裁剪图片，力求在减小文件体积的同时保留较高画质。最初是我用来处理漫画图片、学习 Swift 时的周末小项目，现在以 MIT 协议开源发布，欢迎试用、修改，或者随便看看～🍻
+Me2Comic 是一款 macOS 图形界面工具，使用内置的 GraphicsMagick 批量转换与裁剪图片，力求在减小文件体积的同时保留较高画质。最初是我用来处理漫画图片、学习 Swift 时的周末小项目，现在以 MIT 协议开源发布，欢迎试用、修改，或者随便看看～🍻
 
 <div style="display: flex; justify-content: space-between; gap: 20px;">
   <img src="screenshot1.png" style="border: none; width: 32%;" />
@@ -19,7 +19,7 @@ Me2Comic 是一款 macOS 图形界面工具，调用 GraphicsMagick 批量转换
 • 将 JPG、JPEG、PNG、WebP、BMP 批量转换为 JPG<br>
 • 各项参数调节  
 • 多线程  
-• 自动裁切超设定阀值图片，均分为两个单页  
+• 自动将达到宽度阈值的图片切分为两个单页，右页优先<br>
 • 日志信息  
 
 ## 本地化
@@ -28,14 +28,15 @@ Me2Comic 是一款 macOS 图形界面工具，调用 GraphicsMagick 批量转换
 
 ## 系统要求
 
-- macOS 14.0 及以上版本
-- 常规构建使用本机的 GraphicsMagick，可通过 `brew install graphicsmagick` 安装。
+支持搭载 Intel 处理器或 Apple 芯片的 Mac，系统要求为 macOS 14.0 及以上版本。将整个 `Me2Comic.app` 复制到目标 Mac 即可，无需另装 GraphicsMagick 或编解码库。
 
-### 本地构建内置 GraphicsMagick 的版本
+每张原图统计一次，双页切成两张也只计一次。重新处理时，所有分图编码成功后才替换同名成品。中途停止会保留已完成的成品。输出路径与输入原图冲突时，程序会保留原图并报告失败。
 
-在装有 Xcode 26（Swift 6）、CMake、NASM 和 pkg-config 的 Mac 上，从仓库根目录执行 [`./scripts/build-portable.sh`](../scripts/build-portable.sh)。脚本会下载并编译依赖，生成适用于 Intel 和 Apple 芯片的 `output/portable/Me2Comic.app`。将整个 App 复制到目标 Mac 即可，无需另装 `gm` 或图片编解码库。
+### 从源码构建
 
-此实验版本采用临时签名，未公证。第三方许可见包内的 `Contents/Resources/ThirdPartyNotices.txt`。
+开发机需要 Xcode 26、CMake 和 pkg-config。首次使用 Xcode 打开项目前，在仓库根目录运行 [`./scripts/prepare-engine.sh`](../scripts/prepare-engine.sh)。脚本会下载并校验源码、编译双架构静态库，必要时在本地构建 NASM。后续构建会复用已准备的依赖。
+
+直接运行 [`./scripts/build-portable.sh`](../scripts/build-portable.sh) 也可完成依赖准备、归档和打包。通用版 App 与 ZIP 位于 `output/worker/`。该构建采用临时签名，未公证。第三方许可见包内的 `Contents/Resources/ThirdPartyNotices.txt`。
 
 ## 目录结构示意图
 
@@ -73,7 +74,7 @@ Me2Comic 是一款 macOS 图形界面工具，调用 GraphicsMagick 批量转换
 <pre>
 /Volumes/漫画目录/搞完目录/
 ├── CITY HUNTER Vol.xx/
-│   ├── CITY.HUNTER.CE.1-1.jpg  （超出阈值则分切，右侧命名靠前）
+│   ├── CITY.HUNTER.CE.1-1.jpg  （达到阈值则分切，右侧命名靠前）
 │   ├── CITY.HUNTER.CE.1-2.jpg  （左侧）
 │   └── CITY.HUNTER.CE.2.jpg    （未超出阈值则直接转换）
 ├── One Piece Vol.xx/

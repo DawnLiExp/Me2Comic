@@ -6,7 +6,7 @@
 
 [English](../README.md) | [中文](README_zh.md) | [日本語](README_ja.md)
 
-Me2Comic は macOS 向けの GUI ツールで、GraphicsMagick を外部コマンドとして呼び出し、画像の一括変換とトリミングを行います。画質を保ちつつファイルサイズを抑えることを重視しています。もともとは Swift の学習と漫画画像の整理を目的とした週末のサイドプロジェクトでしたが、MIT ライセンスのもとでオープンソースとして公開しました。気軽に試したり、カスタマイズして使っていただければ嬉しいです。🍻
+Me2Comic は macOS 向けの GUI ツールで、内蔵の GraphicsMagick を使い、画像の一括変換とトリミングを行います。画質を保ちつつファイルサイズを抑えることを重視しています。もともとは Swift の学習と漫画画像の整理を目的とした週末のサイドプロジェクトでしたが、MIT ライセンスのもとでオープンソースとして公開しました。気軽に試したり、カスタマイズして使っていただければ嬉しいです。🍻
 
 <div style="display: flex; justify-content: space-between; gap: 20px;">
   <img src="screenshot1.png" style="border: none; width: 32%;" />
@@ -28,14 +28,15 @@ Me2Comic は macOS 向けの GUI ツールで、GraphicsMagick を外部コマ�
 
 ## 動作環境
 
-- macOS 14.0 以降
-- 通常のビルドでは Mac にインストールした GraphicsMagick を使用します。`brew install graphicsmagick` で導入できます。
+Intel または Apple シリコン搭載の Mac で、macOS 14.0 以降が必要です。`Me2Comic.app` を丸ごとコピーしてください。GraphicsMagick と画像コーデックはアプリに含まれています。
 
-### GraphicsMagick 同梱版のローカルビルド
+処理件数は入力画像単位で集計します。見開きを左右に分割しても 1 枚として数えます。同じ画像を再処理すると、両ページの変換に成功してから既存の出力を置き換えます。中止しても処理済みのファイルは残ります。元の画像と出力先が重なる場合は元の画像を保護し、エラーを表示します。
 
-Xcode 26（Swift 6）、CMake、NASM、pkg-config を用意し、リポジトリのルートで [`./scripts/build-portable.sh`](../scripts/build-portable.sh) を実行します。スクリプトが依存ライブラリをダウンロードしてビルドし、Intel と Apple シリコンの両方に対応した `output/portable/Me2Comic.app` を作成します。アプリ全体をコピーすれば、コピー先の Mac に `gm` や画像コーデックを追加する必要はありません。
+### ソースからビルドする
 
-この試験版はアドホック署名済みで、未公証です。サードパーティのライセンスはアプリ内の `Contents/Resources/ThirdPartyNotices.txt` にあります。
+Xcode 26、CMake、pkg-config を用意し、初めてプロジェクトを開く前にリポジトリのルートで [`./scripts/prepare-engine.sh`](../scripts/prepare-engine.sh) を実行します。ソースをダウンロードして検証し、両アーキテクチャ用の静的ライブラリをビルドします。必要に応じて NASM もローカルでビルドします。以降はビルド済みのライブラリを再利用します。
+
+[`./scripts/build-portable.sh`](../scripts/build-portable.sh) を実行すると、依存関係の準備からアーカイブ作成まで行い、ユニバーサル版のアプリと ZIP を `output/worker/` に出力します。このビルドはアドホック署名済みで、未公証です。ライセンスはアプリ内の `Contents/Resources/ThirdPartyNotices.txt` にあります。
 
 ## ディレクトリ構造例
 
@@ -73,7 +74,7 @@ Xcode 26（Swift 6）、CMake、NASM、pkg-config を用意し、リポジトリ
 <pre>
 /Volumes/漫画フォルダ/完了/
 ├── CITY HUNTER Vol.xx/
-│   ├── CITY.HUNTER.CE.1-1.jpg  （しきい値を超えた場合は分割、右側が先に命名）
+│   ├── CITY.HUNTER.CE.1-1.jpg  （しきい値以上の場合は分割、右側が先に命名）
 │   ├── CITY.HUNTER.CE.1-2.jpg  （左側）
 │   └── CITY.HUNTER.CE.2.jpg    （しきい値を超えない場合は直接変換）
 ├── One Piece Vol.xx/
