@@ -187,7 +187,7 @@ private struct ReadyPulse: View {
             .onAppear {
                 let animation: Animation = reduceMotion
                     ? .timingCurve(0.23, 1, 0.32, 1, duration: 0.25)
-                    : .linear(duration: 0.5)
+                    : .linear(duration: 0.5).repeatCount(3, autoreverses: false)
                 withAnimation(animation) {
                     expanded = true
                 }
