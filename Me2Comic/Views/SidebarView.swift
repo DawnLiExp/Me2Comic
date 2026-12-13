@@ -51,11 +51,15 @@ struct SidebarView: View {
                 }
                 .padding(.vertical, 30)
                 
-                if case .failed(let error) = engineStatus {
-                    EngineErrorView(error: error, onRetry: onRetryDetection)
-                        .padding(.horizontal, 20)
-                        .padding(.bottom, 20)
+                Group {
+                    if case .failed(let error) = engineStatus {
+                        EngineErrorView(error: error, onRetry: onRetryDetection)
+                    } else {
+                        EngineStatusCard(isReady: engineStatus.engine != nil)
+                    }
                 }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 20)
                 
                 Divider()
                     .background(Color.textMuted.opacity(0.2))
@@ -132,6 +136,59 @@ struct SidebarView: View {
                 .padding(.vertical, 20)
             }
         }
+    }
+}
+
+private struct EngineStatusCard: View {
+    let isReady: Bool
+
+    var body: some View {
+        let tint = isReady ? Color.successGreen : Color.warningOrange
+        HStack(spacing: 10) {
+            Circle()
+                .fill(tint)
+                .frame(width: 8, height: 8)
+                .background {
+                    Circle().fill(tint.opacity(0.2)).frame(width: 18, height: 18)
+                }
+                .overlay {
+                    if isReady { ReadyPulse() }
+                }
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: "GraphicsMagick")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Color.textLight)
+                Text(isReady ? String(localized: "Ready") : String(localized: "Detecting"))
+                    .font(.system(size: 10))
+                    .foregroundStyle(Color.textMuted)
+            }
+            Spacer()
+        }
+        .padding(.leading, 6)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(Color.bgTertiary.opacity(0.2), in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(tint.opacity(0.3)))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct ReadyPulse: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var expanded = false
+
+    var body: some View {
+        Circle()
+            .stroke(Color.successGreen, lineWidth: 8)
+            .scaleEffect(expanded && !reduceMotion ? 2 : 1)
+            .opacity(expanded ? 0 : 0.5)
+            .onAppear {
+                withAnimation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.25)) {
+                    expanded = true
+                }
+            }
     }
 }
 
