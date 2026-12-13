@@ -185,7 +185,10 @@ private struct ReadyPulse: View {
             .scaleEffect(expanded && !reduceMotion ? 2 : 1)
             .opacity(expanded ? 0 : 0.5)
             .onAppear {
-                withAnimation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.25)) {
+                let animation: Animation = reduceMotion
+                    ? .timingCurve(0.23, 1, 0.32, 1, duration: 0.25)
+                    : .linear(duration: 0.5)
+                withAnimation(animation) {
                     expanded = true
                 }
             }
