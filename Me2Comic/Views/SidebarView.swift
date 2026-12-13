@@ -186,13 +186,14 @@ private struct ReadyPulse: View {
 
     var body: some View {
         Circle()
-            .stroke(tint, lineWidth: 8)
-            .scaleEffect(expanded && !reduceMotion ? 2 : 1)
+            .fill(tint)
+            // Start each pulse inside the solid dot so the repeat is invisible.
+            .scaleEffect(reduceMotion ? 2 : (expanded ? 4 : 1))
             .opacity(expanded ? 0 : 0.5)
             .onAppear {
                 let animation: Animation = reduceMotion
                     ? .timingCurve(0.23, 1, 0.32, 1, duration: 0.25)
-                    : .linear(duration: 0.5).repeatCount(3, autoreverses: false)
+                    : .easeInOut(duration: 1.2).repeatCount(3, autoreverses: false)
                 withAnimation(animation) {
                     expanded = true
                 }
