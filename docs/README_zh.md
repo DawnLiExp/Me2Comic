@@ -1,6 +1,6 @@
 # Me2Comic
 
-[![build](https://github.com/DawnLiExplorer/Me2Comic/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DawnLiExplorer/Me2Comic/actions/workflows/ci.yml)
+[![build](https://github.com/DawnLiExp/Me2Comic/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DawnLiExp/Me2Comic/actions/workflows/ci.yml)
 [![Swift-6](https://img.shields.io/badge/Swift-6-orange?logo=swift&logoColor=orange)](#)
 [![License](https://img.shields.io/badge/License-MIT-blue)](https://opensource.org/licenses/MIT)
 
@@ -86,9 +86,10 @@ Me2Comic 是一款 macOS 图形界面工具，使用内置的 GraphicsMagick 批
 处理好的图片，我使用 [Me2Press](https://github.com/DawnLiExp/Me2Press) 打包为 mobi 漫画文件。
 
 
-## 构建与发布:
+## 手动打包
 
-集齐七颗龙珠 ➔ [Actions](../../../actions) ➔ `🐉 SHENRON! Grant my release wish! ✨` ➔ 喊出咒语 `Run workflow`  
+集齐七颗龙珠 ➔ [🐉 SHENRON! Package Me2Comic ✨](https://github.com/DawnLiExp/Me2Comic/actions/workflows/7-dragon-balls-release.yml) ➔ `Run workflow`。选择分支并运行，完成后在本次运行页面的 **Artifacts** 下载通用版 ZIP。推送标签不会触发打包。此工作流不会创建标签或 GitHub Release。
+
 <sub>*（注：等待时间取决于神龙当天心情 🐉✨）*</sub>
 
 ### <sub>※ *附注* </sub> 

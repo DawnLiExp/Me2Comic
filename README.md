@@ -1,6 +1,6 @@
 # Me2Comic
 
-[![build](https://github.com/DawnLiExplorer/Me2Comic/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DawnLiExplorer/Me2Comic/actions/workflows/ci.yml)
+[![build](https://github.com/DawnLiExp/Me2Comic/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DawnLiExp/Me2Comic/actions/workflows/ci.yml)
 [![Swift-6](https://img.shields.io/badge/Swift-6-orange?logo=swift&logoColor=orange)](#)
 [![License](https://img.shields.io/badge/License-MIT-blue)](https://opensource.org/licenses/MIT)
 
@@ -86,9 +86,10 @@ If the selected directory itself contains image files, all images are processed 
 Processed images are packed into MOBI comic files using [Me2Press](https://github.com/DawnLiExp/Me2Press).
 
 
-## Build & Release:
+## Manual packaging
 
-Gather the seven Dragon Balls ➔ [Actions](../../actions) ➔ `🐉 SHENRON! Grant my wish! ✨` ➔ Summon the Eternal Dragon `Run workflow`  
+Gather the seven Dragon Balls ➔ [🐉 SHENRON! Package Me2Comic ✨](https://github.com/DawnLiExp/Me2Comic/actions/workflows/7-dragon-balls-release.yml) ➔ `Run workflow`. Select a branch and start the run. Download the Universal ZIP from **Artifacts** on the run summary page. Pushing a tag does not trigger packaging. This workflow creates no tags or GitHub Releases.
+
 <sub>*(Note: Wait time depends on Shenron's cosmic mood 🌌✨)*</sub>
 
 ### <sub>※ *Note* </sub> 

@@ -1,80 +1,25 @@
-name: 🐉 SHENRON! Grant my release wish! ✨
+name: 🐉 SHENRON! Package Me2Comic ✨
 
 on:
   workflow_dispatch:
-    inputs:
-      tag:
-        description: 'Tag version (e.g., v0.8.7)'
-        required: true
-      description:
-        description: 'Release notes (Markdown format)'
-        required: false
-  push:
-    tags: ['v*']
+
+permissions:
+  contents: read
 
 jobs:
-  build-and-release:
+  package:
     runs-on: macOS-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      
-      - name: Get version from tag
-        if: startsWith(github.ref, 'refs/tags/')
-        id: get_version
-        run: |
-          TAG_VERSION=${GITHUB_REF#refs/tags/}
-          echo "version=${TAG_VERSION}" >> $GITHUB_OUTPUT
-      
-      - name: Set version for manual dispatch
-        if: github.event_name == 'workflow_dispatch'
-        id: set_version
-        run: |
-          echo "version=${{ github.event.inputs.tag }}" >> $GITHUB_OUTPUT
-
-      - name: Get release notes
-        id: get_release_notes
-        run: |
-          if [[ "${{ github.event_name }}" == "workflow_dispatch" && -n "${{ github.event.inputs.description }}" ]]; then
-            NOTES=$(echo "${{ github.event.inputs.description }}" | sed 's/• /- /g' | sed 's/^/    /')
-            delimiter=$(openssl rand -hex 6)
-            echo "notes<<${delimiter}" >> $GITHUB_OUTPUT
-            echo "${NOTES}" >> $GITHUB_OUTPUT
-            echo "${delimiter}" >> $GITHUB_OUTPUT
-          
-          elif [[ "${{ github.event_name }}" == "push" ]]; then
-            TAG_MESSAGE=$(git tag -l --format='%(contents)' ${{ steps.get_version.outputs.version }})
-            delimiter=$(openssl rand -hex 6)
-            echo "notes<<${delimiter}" >> $GITHUB_OUTPUT
-            echo "${TAG_MESSAGE}" >> $GITHUB_OUTPUT
-            echo "${delimiter}" >> $GITHUB_OUTPUT
-          
-          else
-            echo "notes=No release notes provided." >> $GITHUB_OUTPUT
-          fi
-
       - name: Prepare native build tools
         run: |
           command -v cmake || brew install cmake
           command -v pkg-config || brew install pkgconf
       - name: Build and verify universal package
-        env:
-          RELEASE_TAG: ${{ steps.get_version.outputs.version || steps.set_version.outputs.version }}
-        run: |
-          ./scripts/build-portable.sh
-          APP=output/worker/Me2Comic.app
-          VERSION=$(plutil -extract CFBundleShortVersionString raw "$APP/Contents/Info.plist")
-          [[ "$RELEASE_TAG" == "v$VERSION" ]] || { echo "Tag does not match v$VERSION"; exit 1; }
-          cp "output/worker/Me2Comic-$VERSION-universal.zip" "Me2Comic-$RELEASE_TAG.zip"
-
-      - name: Create Release
-        uses: ncipollo/release-action@v1
+        run: ./scripts/build-portable.sh
+      - name: Upload universal ZIP
+        uses: actions/upload-artifact@v7
         with:
-          tag: ${{ steps.get_version.outputs.version || steps.set_version.outputs.version }}
-          artifacts: "Me2Comic-${{ steps.get_version.outputs.version || steps.set_version.outputs.version }}.zip"
-          body: ${{ steps.get_release_notes.outputs.notes }}
-          draft: false
-          prerelease: false
-          makeLatest: true
-          token: ${{ secrets.GITHUB_TOKEN }}
+          path: output/worker/Me2Comic-*-universal.zip
+          archive: false
+          if-no-files-found: error

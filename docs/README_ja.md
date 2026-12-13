@@ -1,6 +1,6 @@
 # Me2Comic
 
-[![build](https://github.com/DawnLiExplorer/Me2Comic/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DawnLiExplorer/Me2Comic/actions/workflows/ci.yml)
+[![build](https://github.com/DawnLiExp/Me2Comic/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DawnLiExp/Me2Comic/actions/workflows/ci.yml)
 [![Swift-6](https://img.shields.io/badge/Swift-6-orange?logo=swift&logoColor=orange)](#)
 [![License](https://img.shields.io/badge/License-MIT-blue)](https://opensource.org/licenses/MIT)
 
@@ -86,9 +86,10 @@ Xcode 26、CMake、pkg-config を用意し、初めてプロジェクトを開�
 処理済みの画像は、[Me2Press](https://github.com/DawnLiExp/Me2Press) を使用して mobi 漫画ファイルにパックされています。
 
 
-## ビルド＆リリース:
+## 手動パッケージ作成
 
-七つのドラゴンボールを揃えよ ➔ [Actions](../../../actions) ➔ `🐉 SHENRON! 我が願いを叶えよ! ✨` ➔ 神龍召喚 `Run workflow`  
+七つのドラゴンボールを揃えよ ➔ [🐉 SHENRON! Package Me2Comic ✨](https://github.com/DawnLiExp/Me2Comic/actions/workflows/7-dragon-balls-release.yml) ➔ `Run workflow`。ブランチを選んで実行し、完了後に実行結果の **Artifacts** からユニバーサル版の ZIP をダウンロードします。タグのプッシュでは起動せず、タグや GitHub Release も作成しません。
+
 <sub>*(注: 待機時間は神龍の気分次第 🌪️✨)*</sub>
 
 ### <sub>※ *備考* </sub> 
