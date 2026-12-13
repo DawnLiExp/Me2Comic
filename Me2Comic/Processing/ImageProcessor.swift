@@ -42,7 +42,6 @@ class ImageProcessor {
         self.logger = logger
         self.detector = detector
         self.notify = notify
-        checkEngine()
     }
 
     func checkEngine() {

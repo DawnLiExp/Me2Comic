@@ -30,12 +30,22 @@ private actor DetectionGate {
 @Suite("内置引擎检测状态")
 @MainActor
 struct EngineStatusTests {
+    @Test("仅创建处理器不会启动引擎检测")
+    func initializationDoesNotProbe() async {
+        let processor = ImageProcessor(stateManager: ProcessingStateManager(), logger: ProcessingLogger(), detector: {
+            Issue.record("Unexpected engine probe during initialization")
+            return .failure(.workerMissing)
+        })
+        await processor.waitForDetection()
+    }
+
     @Test("重复检测合并，失败后可以重新检测")
     func retry() async {
         let gate = DetectionGate()
         let processor = ImageProcessor(stateManager: ProcessingStateManager(), logger: ProcessingLogger(), detector: { await gate.detect() })
         processor.checkEngine()
         await gate.waitForCalls(1)
+        processor.checkEngine()
         #expect(processor.engineStatus.isChecking)
         #expect(await gate.calls == 1)
         await gate.finish(1, result: .failure(.workerMissing))
@@ -53,6 +63,7 @@ struct EngineStatusTests {
     func obsoleteResult() async {
         let gate = DetectionGate()
         let processor = ImageProcessor(stateManager: ProcessingStateManager(), logger: ProcessingLogger(), detector: { await gate.detect() })
+        processor.checkEngine()
         await gate.waitForCalls(1)
         let previous = processor.cancelDetection()
         processor.checkEngine()
@@ -207,6 +218,7 @@ struct WorkerConnectionTests {
         let processor = ImageProcessor(stateManager: state, logger: ProcessingLogger(),
             detector: { .success(EngineDescriptor(executable: script, version: "fixture")) },
             notify: { success, _, _ in completion.yield(success) })
+        processor.checkEngine()
         await processor.waitForDetection()
         processor.processImages(inputDir: root, outputDir: output, parameters: workerParameters)
 
@@ -240,6 +252,7 @@ struct WorkerConnectionTests {
         let (events, completion) = AsyncStream<[Int]>.makeStream()
         let processor = ImageProcessor(stateManager: state, logger: ProcessingLogger(),
             notify: { success, failed, _ in completion.yield([success, failed]) })
+        processor.checkEngine()
         await processor.waitForDetection()
         processor.processImages(inputDir: root, outputDir: root.appendingPathComponent("out"), parameters: workerParameters)
         var iterator = events.makeAsyncIterator()
@@ -293,6 +306,8 @@ struct WorkerConnectionTests {
             detector: { .success(engine) }, notify: { _, _, _ in Issue.record("Cancelled run completed") })
         let second = ImageProcessor(stateManager: secondState, logger: ProcessingLogger(),
             detector: { .success(engine) }, notify: { success, _, _ in completion.yield(success) })
+        first.checkEngine()
+        second.checkEngine()
         await first.waitForDetection()
         await second.waitForDetection()
 
@@ -321,6 +336,7 @@ struct WorkerConnectionTests {
         let processor = ImageProcessor(stateManager: state, logger: ProcessingLogger(), detector: {
             await EngineDescriptor.probe(in: bundle)
         }, notify: { _, _, _ in Issue.record("Failed startup reported completion") })
+        processor.checkEngine()
         await processor.waitForDetection()
         try #require(processor.engineStatus.engine?.executable.path == helper.path)
         try FileManager.default.removeItem(at: helper)

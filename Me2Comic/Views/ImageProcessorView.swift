@@ -111,7 +111,10 @@ struct ImageProcessorView: View {
         .frame(minWidth: showLogs ? 1050 : 684, minHeight: 684)
         .background(ProcessingWindowRegistration(processor: imageProcessor, settings: settings))
         .disabled(imageProcessor.isClosing || AppLifecycle.shared.isBusy)
-        .onAppear { logLoadedDirectories() }
+        .onAppear {
+            if imageProcessor.engineStatus.isChecking { imageProcessor.checkEngine() }
+            logLoadedDirectories()
+        }
         .onDisappear { parameterSaveTask?.cancel() }
         .onChange(of: settings.inputDirectory) { handleInputDirectoryChange() }
         .onChange(of: settings.outputDirectory) { handleOutputDirectoryChange() }
