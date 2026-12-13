@@ -11,6 +11,7 @@ import SwiftUI
 
 struct CPUUsageChartView: View {
     @State private var cpuMonitor = CPUMonitor()
+    @Environment(\.sidePanelColors) private var colors
     
     var headerHorizontalPadding: CGFloat = 24
     var chartHorizontalPadding: CGFloat = 0
@@ -36,7 +37,7 @@ struct CPUUsageChartView: View {
                 
                 Text("\(Int(cpuMonitor.currentUsage * 100))%")
                     .font(.system(size: 12, weight: .medium, design: .monospaced))
-                    .foregroundColor(.textMuted)
+                    .foregroundColor(colors.secondary)
                     .contentTransition(.numericText())
             }
             .padding(.horizontal, headerHorizontalPadding)
@@ -44,7 +45,7 @@ struct CPUUsageChartView: View {
             // Chart
             ZStack {
                 RoundedRectangle(cornerRadius: 6)
-                    .fill(Color.bgTertiary.opacity(0.1))
+                    .fill(Color.isLightTheme ? Color.clear : Color.bgTertiary.opacity(0.1))
                 
                 GridLinesView()
                 

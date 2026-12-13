@@ -120,3 +120,29 @@ extension Color {
         isLightTheme ? Color(hex: "#E0E0E0") : Color(hex: "#3A3A3A")
     }
 }
+
+extension EnvironmentValues {
+    var sidePanelColors: SidePanelColors { SidePanelColors(contrast: colorSchemeContrast) }
+}
+
+/// Keep warm sand panel colors separate from the center pane's inputs.
+@MainActor
+struct SidePanelColors {
+    let contrast: ColorSchemeContrast
+
+    var background: Color { Color.isLightTheme ? Color(hex: "#F6F5F4") : .bgSecondary }
+    var usesSoftColors: Bool { Color.isLightTheme && contrast == .standard }
+    var secondary: Color { usesSoftColors ? Color(hex: "#627182") : .textMuted }
+    var control: Color {
+        guard Color.isLightTheme else { return .textMuted }
+        return contrast == .increased ? .textLight : Color(hex: "#495F74")
+    }
+    var ready: Color { usesSoftColors ? Color(hex: "#369769") : .successGreen }
+    var divider: Color { Color.isLightTheme ? .accentGreen.opacity(0.06) : .textMuted.opacity(0.2) }
+    var selection: Color { Color.isLightTheme ? Color(hex: "#DDDEE2") : .accentGreen.opacity(0.15) }
+    var statusBackground: Color { Color.isLightTheme ? Color(hex: "#F7F6F4") : .bgTertiary.opacity(0.2) }
+    var clearBackground: Color { Color.isLightTheme ? Color(hex: "#F8F5F4") : .bgTertiary.opacity(0.3) }
+    var logBarBackground: Color { Color.isLightTheme ? Color(hex: "#F2F0EE") : .bgTertiary.opacity(0.3) }
+    var logTitleIcon: Color { usesSoftColors ? Color(hex: "#D2724F") : .accentOrange }
+    var logControl: Color { usesSoftColors ? Color(hex: "#5B6E81") : control }
+}

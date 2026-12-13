@@ -17,17 +17,20 @@ struct SidebarView: View {
     @Binding var selectedTab: String
     @Binding var showLogs: Bool
     var logger: ProcessingLogger
+    @Environment(\.sidePanelColors) private var colors
     
     private let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
     private let buildVersion = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? String(localized: "BuildVersionDefault")
     
     var body: some View {
         ZStack {
-            VisualEffectView(material: .sidebar, blendingMode: .behindWindow)
-                .ignoresSafeArea()
+            if !Color.isLightTheme {
+                VisualEffectView(material: .sidebar, blendingMode: .behindWindow)
+                    .ignoresSafeArea()
+            }
             
-            Color.bgSecondary
-                .opacity(0.99)
+            colors.background
+                .opacity(Color.isLightTheme ? 1 : 0.99)
                 .ignoresSafeArea()
             
             VStack(spacing: 0) {
@@ -45,7 +48,7 @@ struct SidebarView: View {
                         
                         Text("Version \(appVersion) (Build \(buildVersion))")
                             .font(.system(size: 11, weight: .regular))
-                            .foregroundColor(.textMuted)
+                            .foregroundColor(colors.secondary)
                             .tracking(1)
                     }
                 }
@@ -62,7 +65,7 @@ struct SidebarView: View {
                 .padding(.bottom, 20)
                 
                 Divider()
-                    .background(Color.textMuted.opacity(0.2))
+                    .background(colors.divider)
                 
                 // Tab Navigation
                 VStack(spacing: 4) {
@@ -89,18 +92,18 @@ struct SidebarView: View {
                 CPUUsageChartView()
                 
                 Divider()
-                    .background(Color.textMuted.opacity(0.2))
+                    .background(colors.divider)
                 
                 // Bottom Controls
                 VStack(spacing: 12) {
                     HStack {
                         Image(systemName: showLogs ? "doc.text" : "doc.text.fill")
                             .font(.system(size: 14))
-                            .foregroundColor(.textMuted)
+                            .foregroundColor(colors.control)
                         
                         Text(String(localized: "ShowLogs"))
                             .font(.system(size: 13, weight: .regular))
-                            .foregroundColor(.textMuted)
+                            .foregroundColor(colors.control)
                         
                         Spacer()
                         
@@ -122,10 +125,10 @@ struct SidebarView: View {
                                 Text(String(format: String(localized: "ClearLogsCount"), logger.logMessages.count))
                                     .font(.system(size: 12, weight: .regular))
                             }
-                            .foregroundColor(.textMuted)
+                            .foregroundColor(colors.control)
                             .padding(.vertical, 8)
                             .frame(maxWidth: .infinity)
-                            .background(Color.bgTertiary.opacity(0.3))
+                            .background(colors.clearBackground)
                             .clipShape(RoundedRectangle(cornerRadius: 6))
                         }
                         .buttonStyle(PlainButtonStyle())
@@ -141,9 +144,10 @@ struct SidebarView: View {
 
 private struct EngineStatusCard: View {
     let isReady: Bool
+    @Environment(\.sidePanelColors) private var colors
 
     var body: some View {
-        let tint = isReady ? Color.successGreen : Color.warningOrange
+        let tint = isReady ? colors.ready : Color.warningOrange
         HStack(spacing: 10) {
             Circle()
                 .fill(tint)
@@ -152,7 +156,7 @@ private struct EngineStatusCard: View {
                     Circle().fill(tint.opacity(0.2)).frame(width: 18, height: 18)
                 }
                 .overlay {
-                    if isReady { ReadyPulse() }
+                    if isReady { ReadyPulse(tint: tint) }
                 }
                 .accessibilityHidden(true)
 
@@ -162,26 +166,27 @@ private struct EngineStatusCard: View {
                     .foregroundStyle(Color.textLight)
                 Text(isReady ? String(localized: "Ready") : String(localized: "Detecting"))
                     .font(.system(size: 10))
-                    .foregroundStyle(Color.textMuted)
+                    .foregroundStyle(colors.secondary)
             }
             Spacer()
         }
         .padding(.leading, 6)
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .background(Color.bgTertiary.opacity(0.2), in: RoundedRectangle(cornerRadius: 8))
+        .background(colors.statusBackground, in: RoundedRectangle(cornerRadius: 8))
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(tint.opacity(0.3)))
         .accessibilityElement(children: .combine)
     }
 }
 
 private struct ReadyPulse: View {
+    let tint: Color
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var expanded = false
 
     var body: some View {
         Circle()
-            .stroke(Color.successGreen, lineWidth: 8)
+            .stroke(tint, lineWidth: 8)
             .scaleEffect(expanded && !reduceMotion ? 2 : 1)
             .opacity(expanded ? 0 : 0.5)
             .onAppear {
@@ -198,6 +203,7 @@ private struct ReadyPulse: View {
 private struct EngineErrorView: View {
     let error: ProcessingError
     let onRetry: () -> Void
+    @Environment(\.sidePanelColors) private var colors
     @State private var showDetails = false
 
     var body: some View {
@@ -220,7 +226,7 @@ private struct EngineErrorView: View {
             .font(.system(size: 11))
         }
         .padding(12)
-        .background(Color.bgTertiary.opacity(0.2), in: RoundedRectangle(cornerRadius: 8))
+        .background(colors.statusBackground, in: RoundedRectangle(cornerRadius: 8))
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.errorRed.opacity(0.3)))
     }
 }
@@ -232,6 +238,7 @@ struct NavigationItem: View {
     let title: String
     let isSelected: Bool
     let action: () -> Void
+    @Environment(\.sidePanelColors) private var colors
     
     @State private var isHovered = false
     
@@ -240,12 +247,12 @@ struct NavigationItem: View {
             HStack(spacing: 12) {
                 Image(systemName: icon)
                     .font(.system(size: 16, weight: isSelected ? .medium : .regular))
-                    .foregroundColor(isSelected ? .accentGreen : .textMuted)
+                    .foregroundColor(isSelected ? .accentGreen : colors.control)
                     .frame(width: 24)
                 
                 Text(title)
                     .font(.system(size: 14, weight: isSelected ? .medium : .regular))
-                    .foregroundColor(isSelected ? .textLight : .textMuted)
+                    .foregroundColor(isSelected ? .textLight : colors.control)
                 
                 Spacer()
                 
@@ -259,7 +266,7 @@ struct NavigationItem: View {
             .padding(.vertical, 10)
             .background(
                 RoundedRectangle(cornerRadius: 8)
-                    .fill(isSelected ? Color.accentGreen.opacity(0.15) : (isHovered ? Color.bgTertiary.opacity(0.2) : Color.clear))
+                    .fill(isSelected ? colors.selection : (isHovered ? colors.statusBackground : Color.clear))
                     .animation(.easeInOut(duration: 0.1), value: isHovered)
             )
             .contentShape(Rectangle())
