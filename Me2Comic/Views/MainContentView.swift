@@ -25,7 +25,7 @@ struct MainContentView: View {
     // MARK: - Layout Constants
 
     /// Prevents layout shift during tab transitions
-    private let parameterAreaHeight: CGFloat = 360
+    private let parameterAreaHeight: CGFloat = 352
 
     var body: some View {
         VStack(spacing: 12) {
@@ -111,7 +111,6 @@ struct MainContentView: View {
                         .frame(minHeight: parameterAreaHeight)
                     }
                     .padding(.top, 12)
-                    .padding(.bottom, 20)
                     .frame(maxWidth: .infinity)
                     .environment(\.parameterIssues, issues)
                     .environment(\.parameterFocusRequest, focusRequest)
