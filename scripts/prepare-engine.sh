@@ -42,7 +42,8 @@ fetch() {
     tar -xf "$archive" -C "$src"
 }
 
-if ! command -v nasm >/dev/null; then
+# Mach-O build_version requires NASM 3 or newer.
+if ! nasm -v 2>/dev/null | grep -Eq '^NASM version ([3-9]|[1-9][0-9]+)\.'; then
     fetch https://www.nasm.us/pub/nasm/releasebuilds/3.02/nasm-3.02.tar.xz \
         87336eba53b4acfe917424ab5d500d2b0054d9f5148d35c2273ccf2cfb712f0d
     (cd "$src/nasm-3.02" && ./configure && make -j"$jobs" nasm)
@@ -73,7 +74,12 @@ build_codec() {
 
 for arch in x86_64 arm64; do
     build="$work/build/$fingerprint/$arch"
-    build_codec "$jpeg" -DENABLE_SHARED=OFF -DWITH_TOOLS=OFF -DWITH_TURBOJPEG=OFF -DWITH_JPEG8=ON -DREQUIRE_SIMD=ON
+    jpeg_options=(-DENABLE_SHARED=OFF -DWITH_TOOLS=OFF -DWITH_TURBOJPEG=OFF -DWITH_JPEG8=ON -DREQUIRE_SIMD=ON)
+    if [[ "$arch" == x86_64 ]]; then
+        # NASM does not inherit the deployment target from Clang.
+        jpeg_options+=("-DCMAKE_ASM_NASM_FLAGS=--pragma \"macho build_version macos,${MACOSX_DEPLOYMENT_TARGET//./,}\"")
+    fi
+    build_codec "$jpeg" "${jpeg_options[@]}"
     build_codec "$png" -DPNG_SHARED=OFF -DPNG_FRAMEWORK=OFF -DPNG_TOOLS=OFF -DPNG_TESTS=OFF
     build_codec "$webp" -DWEBP_BUILD_{ANIM_UTILS,CWEBP,DWEBP,GIF2WEBP,IMG2WEBP,VWEBP,WEBPINFO,WEBPMUX,EXTRAS}=OFF
 
