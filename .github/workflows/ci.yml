@@ -17,6 +17,7 @@ jobs:
       - name: Test app and embedded worker
         run: |
           xcodebuild test -project Me2Comic.xcodeproj -scheme Me2Comic \
-            -destination 'platform=macOS' -parallel-testing-enabled NO
+            -destination 'platform=macOS' -parallel-testing-enabled NO \
+            CODE_SIGN_IDENTITY="-" DEVELOPMENT_TEAM=""
       - name: Verify universal archive
         run: ./scripts/build-portable.sh
