@@ -78,15 +78,15 @@ struct EngineStatusTests {
     }
 }
 
+// A lossless 4x2 spread: two blue columns followed by two red columns.
+func writeSpread(_ url: URL) throws {
+    let data = try #require(Data(base64Encoded: "UklGRh4AAABXRUJQVlA4TBIAAAAvA0AAAA8Q87//8x8OyhDR/wA="))
+    try data.write(to: url)
+}
+
 @Suite("内置 Worker 集成", .serialized, .timeLimit(.minutes(1)))
 @MainActor
 struct WorkerConnectionTests {
-    // A lossless 4x2 spread: two blue columns followed by two red columns.
-    private func writeSpread(_ url: URL) throws {
-        let data = try #require(Data(base64Encoded: "UklGRh4AAABXRUJQVlA4TBIAAAAvA0AAAA8Q87//8x8OyhDR/wA="))
-        try data.write(to: url)
-    }
-
     private func run(_ images: [URL], output: URL, executable: URL) async throws -> ProcessingStateManager {
         let batches = images.map { BatchTask(images: [$0], outputDir: output, priority: .high, duplicateBaseNames: []) }
         let state = ProcessingStateManager()
@@ -94,7 +94,7 @@ struct WorkerConnectionTests {
         state.setTotalImages(images.count)
         let processor = BatchImageProcessor(executable: executable, parameters: workerParameters,
                                             cancellationToken: ProcessingCancellationToken(), logger: nil)
-        try await processor.run(batches, concurrency: 1) { url, failure in state.record(url, failure: failure) }
+        try await processor.run(batches, concurrency: 1, onResult: state.record)
         return state
     }
 

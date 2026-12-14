@@ -149,19 +149,10 @@ class ImageProcessor {
 
         stateManager.setTotalImages(total)
         logger.appendLog(String(format: String(localized: "TotalImagesToProcess"), total))
-        let (threads, batchSize) = AutoParameterCalculator(logger: logger).determineParameters(
-            parameters: parameters, totalImages: total, hasHighResolution: scans.contains(where: \.isHighResolution)
+        try await BatchImageProcessor.process(
+            scans, outputDir: outputDir, parameters: parameters, executable: engine.executable,
+            cancellationToken: token, logger: logger, onResult: stateManager.record
         )
-        try FileSystemHelper.createOutputDirectories(scanResults: scans, outputDir: outputDir).get()
-        let batches = BatchTaskOrganizer(logger: logger).prepareBatchTasks(
-            scanResults: scans, outputDir: outputDir, parameters: parameters,
-            effectiveThreadCount: threads, effectiveBatchSize: batchSize
-        )
-        let processor = BatchImageProcessor(executable: engine.executable, parameters: parameters,
-                                            cancellationToken: token, logger: log)
-        try await processor.run(batches, concurrency: threads) { [stateManager] url, failure in
-            stateManager.record(url, failure: failure)
-        }
         try Task.checkCancellation()
         await complete(scans)
     }

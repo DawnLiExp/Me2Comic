@@ -6,7 +6,29 @@ struct BatchImageProcessor: Sendable {
     let cancellationToken: ProcessingCancellationToken
     let logger: (@Sendable (String, LogLevel, String?) -> Void)?
 
-    typealias Completion = @MainActor @Sendable (URL, ImageFailure?) -> Void
+    typealias Completion = @MainActor @Sendable (URL, Result<[URL], ImageFailure>) -> Void
+
+    /// Both entry points schedule all books for one output root in a single worker pool.
+    @MainActor
+    static func process(_ scans: [DirectoryScanResult], outputDir: URL, parameters: ProcessingParameters,
+                        executable: URL, cancellationToken: ProcessingCancellationToken,
+                        logger: any LoggingProtocol, onResult: @escaping Completion) async throws {
+        let total = scans.reduce(0) { $0 + $1.imageFiles.count }
+        guard total > 0 else { return }
+        let (threads, batchSize) = AutoParameterCalculator(logger: logger).determineParameters(
+            parameters: parameters, totalImages: total, hasHighResolution: scans.contains(where: \.isHighResolution)
+        )
+        try FileSystemHelper.createOutputDirectories(scanResults: scans, outputDir: outputDir).get()
+        let batches = BatchTaskOrganizer(logger: logger).prepareBatchTasks(
+            scanResults: scans, outputDir: outputDir, parameters: parameters,
+            effectiveThreadCount: threads, effectiveBatchSize: batchSize
+        )
+        let processor = BatchImageProcessor(executable: executable, parameters: parameters,
+                                            cancellationToken: cancellationToken) {
+            logger.log($0, level: $1, source: $2)
+        }
+        try await processor.run(batches, concurrency: threads, onResult: onResult)
+    }
 
     func run(_ batches: [BatchTask], concurrency: Int, onResult: @escaping Completion) async throws {
         let plans = try await prepare(batches)
@@ -21,16 +43,13 @@ struct BatchImageProcessor: Sendable {
                         while let batch = await queue.getNextTask(threadId: index) {
                             for input in batch.images {
                                 try Task.checkCancellation()
-                                guard let plan = plans[input] else {
-                                    await onResult(input, ImageFailure(stage: .read, detail: ""))
-                                    continue
+                                let result: Result<[URL], ImageFailure>
+                                switch plans[input] {
+                                case .success(let image): result = try await consumer.process(image)
+                                case .failure(let error): result = .failure(error)
+                                case nil: result = .failure(ImageFailure(stage: .read, detail: ""))
                                 }
-                                let failure: ImageFailure?
-                                switch plan {
-                                case .success(let image): failure = try await consumer.process(image)
-                                case .failure(let error): failure = error
-                                }
-                                await onResult(input, failure)
+                                await onResult(input, result)
                             }
                             await queue.markCompleted()
                         }
@@ -87,7 +106,7 @@ struct BatchImageProcessor: Sendable {
         let executable: URL
         var worker: WorkerConnection?
 
-        mutating func process(_ plan: ImagePlan) async throws -> ImageFailure? {
+        mutating func process(_ plan: ImagePlan) async throws -> Result<[URL], ImageFailure> {
             let connection: WorkerConnection
             if let worker {
                 connection = worker
@@ -110,20 +129,20 @@ struct BatchImageProcessor: Sendable {
                 let exit = await connection.finish(terminate: true)
                 worker = nil
                 try Task.checkCancellation()
-                return ImageFailure(stage: .worker, detail: exit.detail)
+                return .failure(ImageFailure(stage: .worker, detail: exit.detail))
             }
 
             try Task.checkCancellation()
-            if let failure = result.failure { return failure }
+            if let failure = result.failure { return .failure(failure) }
             do {
                 try plan.commit()
-                return nil
+                return .success(plan.destinations)
             } catch is CancellationError {
                 throw CancellationError()
             } catch let failure as ImageFailure {
-                return failure
+                return .failure(failure)
             } catch {
-                return ImageFailure(stage: .commit, detail: error.localizedDescription)
+                return .failure(ImageFailure(stage: .commit, detail: error.localizedDescription))
             }
         }
     }

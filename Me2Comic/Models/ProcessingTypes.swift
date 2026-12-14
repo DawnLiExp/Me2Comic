@@ -10,7 +10,7 @@ import Foundation
 // MARK: - Processing Parameters
 
 /// Configuration for image processing
-struct ProcessingParameters: Sendable {
+struct ProcessingParameters: Codable, Sendable {
     let widthThreshold: Int
     let resizeHeight: Int
     let quality: Int

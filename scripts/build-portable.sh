@@ -1,5 +1,5 @@
 #!/bin/bash
-# Archive the same app and worker targets that Xcode builds for development.
+# Archive the same app, CLI and worker targets that Xcode builds for development.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ./scripts/prepare-engine.sh
@@ -11,16 +11,19 @@ trap 'rm -rf "$stage"' EXIT
 
 xcodebuild archive -project Me2Comic.xcodeproj -scheme Me2Comic -configuration Release \
     -destination 'generic/platform=macOS' -derivedDataPath "$PWD/output/WorkerDerivedData" \
-    -archivePath "$stage/Me2Comic.xcarchive" CODE_SIGNING_ALLOWED=NO
+    -archivePath "$stage/Me2Comic.xcarchive" CODE_SIGNING_ALLOWED=NO \
+    ENABLE_CODE_COVERAGE=NO CLANG_COVERAGE_MAPPING=NO
 
 app="$stage/Me2Comic.xcarchive/Products/Applications/Me2Comic.app"
 worker="$app/Contents/MacOS/Me2ComicWorker"
+cli="$app/Contents/MacOS/me2comic-cli"
 version="$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")"
 zip="Me2Comic-$version-universal.zip"
 
 [[ -s "$app/Contents/Resources/ThirdPartyNotices.txt" ]]
 [[ -z "$(find "$app" -name gm -print)" ]]
-for binary in "$worker" "$app/Contents/MacOS/Me2Comic"; do
+for binary in "$worker" "$cli" "$app/Contents/MacOS/Me2Comic"; do
+    [[ -x "$binary" ]]
     lipo "$binary" -verify_arch arm64 x86_64
     otool -arch all -L "$binary" | awk '/^\t/ && $1 !~ /^\/(usr\/lib|System\/Library)\// {
         print "Unexpected dynamic dependency", $1; exit 1
@@ -29,9 +32,11 @@ for binary in "$worker" "$app/Contents/MacOS/Me2Comic"; do
 done
 
 codesign --force --sign - --options runtime "$worker"
+codesign --force --sign - --options runtime "$cli"
 codesign --force --sign - --options runtime "$app"
 codesign --verify --deep --strict "$app"
 env -i PATH=/usr/bin:/bin "$worker" </dev/null | grep -F 'GraphicsMagick'
+env -i PATH=/usr/bin:/bin "$cli" --version | plutil -extract version raw - | grep -Fx "$version"
 ditto -c -k --keepParent "$app" "$stage/$zip"
 
 # Replace the complete generated bundle so old executables cannot survive an update.

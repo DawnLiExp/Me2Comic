@@ -40,8 +40,8 @@ final class ProcessingStateManager {
         totalImagesToProcess = count
     }
 
-    func record(_ input: URL, failure: ImageFailure?) {
-        if let failure {
+    func record(_ input: URL, result: Result<[URL], ImageFailure>) {
+        if case .failure(let failure) = result {
             failedCount += 1
             if failureDetails.count < 10 { failureDetails.append((input, failure)) }
         } else {

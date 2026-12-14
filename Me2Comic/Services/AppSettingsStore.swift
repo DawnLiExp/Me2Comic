@@ -90,11 +90,12 @@ final class AppSettingsStore {
 
     // MARK: - Initialization
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard, loadSavedDirectories: Bool = true) {
         self.defaults = defaults
         maxThreadCount = SystemInfoHelper.getMaxThreadCount()
         loadParameters()
-        loadDirectories()
+        // A read-only settings snapshot must not remove stale directory preferences.
+        if loadSavedDirectories { loadDirectories() }
     }
 
     // MARK: - Parameter Persistence

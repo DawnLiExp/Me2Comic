@@ -121,7 +121,7 @@ final class DirectoryAnalyzer: Sendable {
             logHandler("Found \(subdirectories.count) subdirectories to analyze", .debug, "DirectoryAnalyzer")
             #endif
             
-            return await analyzeSubdirectories(
+            return await analyzeBooks(
                 subdirectories,
                 widthThreshold: widthThreshold
             )
@@ -166,8 +166,8 @@ final class DirectoryAnalyzer: Sendable {
         }
     }
     
-    /// Analyze subdirectories for processing
-    private func analyzeSubdirectories(
+    /// Scan only the images directly in each book, including explicitly supplied CLI inputs.
+    func analyzeBooks(
         _ subdirectories: [URL],
         widthThreshold: Int
     ) async -> [DirectoryScanResult] {
