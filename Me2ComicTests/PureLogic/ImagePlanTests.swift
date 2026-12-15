@@ -16,40 +16,29 @@ func temporaryBook() throws -> URL {
 
 @Suite("输出命名和替换")
 struct ImagePlanTests {
-    private func plan(in dir: URL, width: Int = 5, duplicate: Bool = false,
-                      paths: PathCollisionManager = PathCollisionManager()) async -> ImagePlan {
-        await ImagePlan.make(input: dir.appendingPathComponent("cover.PNG"), dimensions: (width, 8),
-                             directory: dir, duplicate: duplicate, parameters: workerParameters, paths: paths)
+    private func plan(in dir: URL, width: Int = 5, duplicate: Bool = false) -> ImagePlan {
+        ImagePlan.make(input: dir.appendingPathComponent("cover.PNG"), dimensions: (width, 8),
+                       directory: dir, duplicate: duplicate, parameters: workerParameters)
     }
 
     @Test("阈值、右页优先和奇数宽分配")
-    func pageGeometry() async {
+    func pageGeometry() {
         let dir = URL(fileURLWithPath: "/tmp/Book")
-        let single = await plan(in: dir, width: 3, duplicate: true)
+        let single = plan(in: dir, width: 3, duplicate: true)
         #expect(single.destinations.map(\.lastPathComponent) == ["cover_png.jpg"])
         #expect(single.job.outputs.map(\.crop) == [nil])
-        let even = await plan(in: dir, width: 4)
+        let even = plan(in: dir, width: 4)
         #expect(even.job.outputs.map(\.crop) == [.init(width: 2, height: 8, x: 2), .init(width: 2, height: 8, x: 0)])
-        let odd = await plan(in: dir)
+        let odd = plan(in: dir)
         #expect(odd.destinations.map(\.lastPathComponent) == ["cover-1.jpg", "cover-2.jpg"])
         #expect(odd.job.outputs.map(\.crop) == [.init(width: 2, height: 8, x: 3), .init(width: 3, height: 8, x: 0)])
     }
 
-    @Test("不同批次的单页与切图不会共用输出路径")
-    func reserveAcrossBatches() async {
-        let paths = PathCollisionManager()
-        let dir = URL(fileURLWithPath: "/tmp/Book")
-        let split = await plan(in: dir, paths: paths)
-        let single = await ImagePlan.make(input: dir.appendingPathComponent("cover-1.BMP"), dimensions: (2, 8),
-                                          directory: dir, duplicate: false, parameters: workerParameters, paths: paths)
-        #expect(Set(split.destinations + single.destinations).count == 3)
-    }
-
     @Test("第二页替换失败时恢复已有成品或撤回新建页", arguments: [true, false])
-    func rollback(existing: Bool) async throws {
+    func rollback(existing: Bool) throws {
         let folder = try temporaryBook()
         defer { try? FileManager.default.removeItem(at: folder) }
-        let plan = await plan(in: folder)
+        let plan = plan(in: folder)
         let old = Data("old".utf8)
         if existing { try old.write(to: plan.destinations[0]) }
         try FileManager.default.createDirectory(at: plan.destinations[1], withIntermediateDirectories: false)
@@ -71,7 +60,7 @@ struct ImagePlanTests {
     func cancelledBeforeCommit() async throws {
         let folder = try temporaryBook()
         defer { try? FileManager.default.removeItem(at: folder) }
-        let plan = await plan(in: folder)
+        let plan = plan(in: folder)
         for (target, page) in zip(plan.destinations, plan.job.outputs) {
             try Data("old".utf8).write(to: target)
             try Data("new".utf8).write(to: URL(fileURLWithPath: page.temporaryPath))

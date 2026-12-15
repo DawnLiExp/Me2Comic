@@ -88,6 +88,25 @@ struct CLITests {
         #expect((results[1]["error"] as? String)?.contains("empty") == true)
     }
 
+    @Test("跨批次同名时双页连续，单页避开已占用的第三个编号")
+    func orderedSpread() throws {
+        let root = try temporaryBook()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let cli = try #require(Bundle.main.url(forAuxiliaryExecutable: "me2comic-cli"))
+        let book = root.appendingPathComponent("A")
+        try FileManager.default.createDirectory(at: book, withIntermediateDirectories: true)
+        let single = try #require(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGNk+M/AwMDABCIYGAAMHgEDrNiLpwAAAABJRU5ErkJggg=="))
+        for stem in ["001-2", "001-3", "001-2-1"] {
+            try single.write(to: book.appendingPathComponent(stem + ".png"))
+        }
+        try writeSpread(book.appendingPathComponent("001.webp"))
+        let events = try invoke(cli, request(in: root, books: ["A"]))
+        let results = try #require(events.last?["results"] as? [[String: Any]])
+        let paths = try #require(results.first?["outputs"] as? [String])
+        #expect(paths.map { URL(fileURLWithPath: $0).lastPathComponent } ==
+                ["001-1.jpg", "001-2.jpg", "001-2-1.jpg", "001-3.jpg", "001-4.jpg"])
+    }
+
     @Test("随 App 安装，按卷返回本次提交的文件和失败结果")
     func embeddedCLI() throws {
         let cli = try #require(Bundle.main.url(forAuxiliaryExecutable: "me2comic-cli"))

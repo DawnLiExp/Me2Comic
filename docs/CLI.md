@@ -16,6 +16,8 @@ Use `-h`, `--help` or no arguments to show the command list.
 
 Each job takes a directory containing JPG, JPEG, PNG, WebP or BMP files directly inside it. The output is a parent directory. For example, input `/books/Vol.01` and output `/processed` produce JPEGs in `/processed/Vol.01/`. Images at or above the split threshold are saved right page first (`-1.jpg`), then left (`-2.jpg`).
 
+The `outputs` list keeps both halves together in reading order. If a single page would take either half's name, the spread keeps its pair and the single page takes the first available number from `-3` onward. For example, a spread named `001.png` and a single page named `001-2.jpg` produce `001-1.jpg`, `001-2.jpg`, and `001-3.jpg`.
+
 This example uses `jq` to build the request from the current settings. Substitute your paths. Give one input for a single book or list multiple inputs after the output path.
 
 ```sh

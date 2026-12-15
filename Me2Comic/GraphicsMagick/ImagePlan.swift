@@ -3,14 +3,12 @@ import Foundation
 
 struct ImagePlan: Sendable {
     let job: ImageJob
-    let destinations: [URL]
+    var destinations: [URL]
 
     static func make(input: URL, dimensions: (width: Int, height: Int), directory: URL,
-                     duplicate: Bool, parameters: ProcessingParameters,
-                     paths: PathCollisionManager) async -> ImagePlan {
+                     duplicate: Bool, parameters: ProcessingParameters) -> ImagePlan {
         let stem = input.deletingPathExtension().lastPathComponent
         let base = duplicate ? "\(stem)_\(input.pathExtension.lowercased())" : stem
-        let basePath = directory.appendingPathComponent(base).path
         let width = dimensions.width
         let height = UInt(dimensions.height)
         let pages: [(suffix: String, crop: ImageOutput.Crop?)]
@@ -28,8 +26,7 @@ struct ImagePlan: Sendable {
         var destinations: [URL] = []
         var outputs: [ImageOutput] = []
         for page in pages {
-            let path = await paths.generateUniquePath(basePath: basePath, suffix: page.suffix)
-            destinations.append(URL(fileURLWithPath: path))
+            destinations.append(directory.appendingPathComponent(base + page.suffix, isDirectory: false))
             let temp = directory.appendingPathComponent(".\(id)\(page.suffix)")
             outputs.append(ImageOutput(temporaryPath: temp.path, crop: page.crop))
         }

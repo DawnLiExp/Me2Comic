@@ -65,8 +65,7 @@ struct BatchImageProcessor: Sendable {
         }
     }
 
-    // Reserve names in input order before concurrent work can change who wins a
-    // collision (e.g. "cover-1.jpg" and the right page of "cover.png").
+    // Reserve names across all batches before any worker can start writing.
     private func prepare(_ batches: [BatchTask]) async throws -> [URL: Result<ImagePlan, ImageFailure>] {
         let inputs = batches.flatMap(\.images)
         let dimensions = await ImageIOHelper.getBatchImageDimensionsAsync(
@@ -76,27 +75,34 @@ struct BatchImageProcessor: Sendable {
         )
         guard await cancellationToken.canContinue() else { throw CancellationError() }
 
-        let paths = PathCollisionManager(logger: logger)
         var originals = Set<String>()
         for url in inputs {
             try Task.checkCancellation()
             originals.insert(url.resolvingSymlinksInPath().path.lowercased())
         }
-        var plans: [URL: Result<ImagePlan, ImageFailure>] = [:]
+        var prepared: [(input: URL, plan: ImagePlan)] = []
+        prepared.reserveCapacity(inputs.count)
         for batch in batches {
             for input in batch.images {
                 try Task.checkCancellation()
                 guard let size = dimensions[input.path] else { continue }
                 let folder = batch.outputDir.appendingPathComponent(input.deletingLastPathComponent().lastPathComponent)
-                let plan = await ImagePlan.make(
+                let plan = ImagePlan.make(
                     input: input, dimensions: size, directory: folder, duplicate: batch.needsExtension(for: input),
-                    parameters: parameters, paths: paths
+                    parameters: parameters
                 )
-                if plan.destinations.contains(where: { originals.contains($0.resolvingSymlinksInPath().path.lowercased()) }) {
-                    plans[input] = .failure(ImageFailure(stage: .inputConflict, detail: ""))
-                } else {
-                    plans[input] = .success(plan)
-                }
+                prepared.append((input, plan))
+            }
+        }
+
+        try PathCollisionManager.resolve(&prepared)
+        var plans: [URL: Result<ImagePlan, ImageFailure>] = [:]
+        for (input, plan) in prepared {
+            try Task.checkCancellation()
+            if plan.destinations.contains(where: { originals.contains($0.resolvingSymlinksInPath().path.lowercased()) }) {
+                plans[input] = .failure(ImageFailure(stage: .inputConflict, detail: ""))
+            } else {
+                plans[input] = .success(plan)
             }
         }
         return plans

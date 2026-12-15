@@ -33,14 +33,14 @@ private final class ConsoleLogger: LoggingProtocol {
 
 private struct BookProgress {
     var remaining: Int
-    var outputs: [URL] = []
+    var pagesBySource: [[URL]] = []
     var error: String?
 
     mutating func record(_ input: URL, _ result: Result<[URL], ImageFailure>) {
         remaining -= 1
         switch result {
         case .success(let paths):
-            outputs.append(contentsOf: paths)
+            pagesBySource.append(paths)
         case .failure(let failure):
             let message = "\(input.lastPathComponent): \(failure.localizedDescription)"
             FileHandle.standardError.write(Data((message + "\n").utf8))
@@ -49,7 +49,10 @@ private struct BookProgress {
     }
 
     func result(for id: String, stoppedBy reason: String?) -> BookResult {
-        let files = outputs.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+        // Keep the right and left pages adjacent even with interleaving file names.
+        let files = pagesBySource.sorted {
+            $0[0].lastPathComponent.localizedStandardCompare($1[0].lastPathComponent) == .orderedAscending
+        }.flatMap { $0 }
         var failure = error
         let cancelled = remaining > 0 && Task.isCancelled
         if remaining > 0 {
