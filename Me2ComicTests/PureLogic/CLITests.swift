@@ -49,6 +49,26 @@ struct CLITests {
         #expect(try Data(contentsOf: source) == original)
     }
 
+    @Test("成品目录的符号链接指向原图，或不同卷共用同一成品目录，均拒绝写入")
+    func overlappingDestinations() throws {
+        let files = FileManager.default
+        let root = try temporaryBook()
+        defer { try? files.removeItem(at: root) }
+        let cli = try #require(Bundle.main.url(forAuxiliaryExecutable: "me2comic-cli"))
+        for name in ["A", "elsewhere/A", "out"] {
+            try files.createDirectory(at: root.appendingPathComponent(name), withIntermediateDirectories: true)
+        }
+        try writeSpread(root.appendingPathComponent("A/01.webp"))
+        let duplicate = try request(in: root, books: ["A", "elsewhere/A"])
+        #expect(try invoke(cli, duplicate, expecting: 2).first?["event"] as? String == "error")
+        try files.createSymbolicLink(at: root.appendingPathComponent("out/A"),
+                                     withDestinationURL: root.appendingPathComponent("A"))
+        let linked = try request(in: root, books: ["A"])
+        let error = try #require(try invoke(cli, linked, expecting: 2).first?["error"] as? String)
+        #expect(error.contains("out/A"))
+        #expect(try files.contentsOfDirectory(atPath: root.appendingPathComponent("A").path) == ["01.webp"])
+    }
+
     @Test("读取目录失败与空卷分别说明，正常卷继续")
     func missingAndEmptyBooks() throws {
         let root = try temporaryBook()

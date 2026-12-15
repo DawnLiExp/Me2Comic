@@ -1960,6 +1960,34 @@
         }
       }
     },
+    "OutputDirectoryConflict" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The output folder overlaps an input or another output folder. Choose a different location. %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "出力先が入力フォルダまたは他の出力先と重複しています。別の場所を選んでください。%@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "成品目录与输入目录或其他成品目录重合，请更换输出位置。%@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "成品目錄與輸入目錄或其他成品目錄重疊，請更換輸出位置。%@"
+          }
+        }
+      }
+    },
     "ProcessingFailed" : {
       "extractionState" : "manual",
       "localizations" : {

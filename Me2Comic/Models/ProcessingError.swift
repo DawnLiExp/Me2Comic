@@ -18,6 +18,7 @@ enum ProcessingError: Error, Sendable {
     case directoryCreationFailed(path: String, underlyingError: Error)
     /// Failed to read directory contents
     case directoryReadFailed(path: String, underlyingError: Error)
+    case directoryConflict(path: String)
     /// File not found at specified path
     case fileNotFound(path: String)
     /// Failed to access file properties
@@ -55,6 +56,9 @@ extension ProcessingError: LocalizedError {
             
         case .directoryReadFailed(let path, let underlyingError):
             return String(format: String(localized: "ErrorReadingDirectory"), path) + ": " + underlyingError.localizedDescription
+
+        case .directoryConflict(let path):
+            return String(format: String(localized: "OutputDirectoryConflict"), path)
             
         case .fileNotFound(let path):
             return String(format: String(localized: "ErrorScanningDirectory"), path) + " (" + String(localized: "FileNotFound") + ")"

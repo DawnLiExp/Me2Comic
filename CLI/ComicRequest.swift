@@ -86,11 +86,7 @@ struct ComicRequest {
             throw CLIError("Provide one or more jobs with unique nonempty ids and nonempty paths.")
         }
         // Worker pools run one output root at a time. Check all inputs before the first pool writes.
-        let inputs = Set(jobs.map { $0.directory.resolvingSymlinksInPath().path.lowercased() })
-        let destinations = Set(jobs.map { $0.destination.resolvingSymlinksInPath().path.lowercased() })
-        guard destinations.count == jobs.count, destinations.isDisjoint(with: inputs) else {
-            throw CLIError("Each destination folder must be distinct and separate from all input folders.")
-        }
+        try FileSystemHelper.validateDirectories(inputs: jobs.map(\.directory), destinations: jobs.map(\.destination))
         return Self(parameters: parameters, jobs: jobs)
     }
 

@@ -11,6 +11,8 @@ import Foundation
 // MARK: - Image Directory Analyzer
 
 struct DirectoryAnalysis: Sendable {
+    // Protect all selected books, including empty and unreadable directories.
+    let inputs: [URL]
     var books: [DirectoryScanResult] = []
     var failures: [URL: ProcessingError] = [:]
 }
@@ -75,20 +77,22 @@ final class DirectoryAnalyzer: Sendable {
                                .warning, "DirectoryAnalyzer")
                 }
                 let book = await scan(inputDir, images: images, widthThreshold: widthThreshold)
-                return DirectoryAnalysis(books: [book])
+                return DirectoryAnalysis(inputs: [inputDir], books: [book])
             }
             if directories.isEmpty {
                 logHandler(String(localized: "NoSubdirectories"), .warning, "DirectoryAnalyzer")
             }
             return await analyzeBooks(directories, widthThreshold: widthThreshold)
         } catch {
-            return DirectoryAnalysis(failures: [inputDir: .directoryReadFailed(path: inputDir.path, underlyingError: error)])
+            return DirectoryAnalysis(inputs: [inputDir], failures: [
+                inputDir: .directoryReadFailed(path: inputDir.path, underlyingError: error)
+            ])
         }
     }
 
     /// A failed listing must not look like an empty book or hide the other books.
     func analyzeBooks(_ directories: [URL], widthThreshold: Int) async -> DirectoryAnalysis {
-        var result = DirectoryAnalysis()
+        var result = DirectoryAnalysis(inputs: directories)
         for directory in directories {
             guard await isProcessingCheck() else { break }
             do {

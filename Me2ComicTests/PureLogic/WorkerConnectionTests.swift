@@ -199,6 +199,33 @@ struct WorkerConnectionTests {
         }
     }
 
+    @Test("单卷和多卷均在写入前拒绝成品混入原稿", arguments: [false, true])
+    func overlappingBookDirectory(multiple: Bool) async throws {
+        let root = try temporaryBook()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let books = multiple ? ["A", "B"] : ["A"]
+        for name in books {
+            let book = root.appendingPathComponent(name)
+            try FileManager.default.createDirectory(at: book, withIntermediateDirectories: true)
+            try writeSpread(book.appendingPathComponent("01.webp"))
+        }
+        let engine = try await EngineDescriptor.probe().get()
+        let state = ProcessingStateManager()
+        let processor = ImageProcessor(stateManager: state, logger: ProcessingLogger(),
+            detector: { .success(engine) }, notify: { _, _ in Issue.record("Overlap reported completion") })
+        processor.checkEngine()
+        await processor.waitForDetection()
+        processor.processImages(inputDir: multiple ? root : root.appendingPathComponent("A"),
+                                outputDir: root, parameters: workerParameters)
+        while processor.hasActiveWork { await Task.yield() }
+        #expect(state.currentProcessedImages == 0 && !state.isProcessing)
+        #expect(processor.engineStatus.engine != nil)
+        for name in books {
+            let files = try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent(name).path)
+            #expect(files == ["01.webp"])
+        }
+    }
+
     @Test("输出不能覆盖同一目录内另一张输入原图")
     func preserveAllInputs() async throws {
         let root = try temporaryBook()

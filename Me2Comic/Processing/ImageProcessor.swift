@@ -169,6 +169,8 @@ class ImageProcessor {
             return
         }
 
+        let destinations = scans.map { outputDir.appendingPathComponent($0.directoryURL.lastPathComponent, isDirectory: true) }
+        try FileSystemHelper.validateDirectories(inputs: analysis.inputs, destinations: destinations)
         stateManager.setTotalImages(total)
         logger.appendLog(String(format: String(localized: "TotalImagesToProcess"), total))
         try await BatchImageProcessor.process(

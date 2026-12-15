@@ -9,6 +9,21 @@ import Foundation
 
 /// Helper for file system operations with comprehensive error handling
 enum FileSystemHelper {
+    /// Check the entire request before any output root is created or written.
+    static func validateDirectories(inputs: [URL], destinations: [URL]) throws {
+        func key(_ url: URL) -> String {
+            url.standardizedFileURL.resolvingSymlinksInPath().path.lowercased()
+        }
+        let originals = Set(inputs.map(key))
+        var outputs = Set<String>()
+        for folder in destinations {
+            let path = key(folder)
+            guard !originals.contains(path), outputs.insert(path).inserted else {
+                throw ProcessingError.directoryConflict(path: folder.path)
+            }
+        }
+    }
+
     /// Create directory with error handling and logging
     /// - Parameters:
     ///   - url: Directory URL to create

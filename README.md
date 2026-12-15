@@ -32,6 +32,8 @@ macOS 14.0 or later on Intel or Apple silicon. Copy the entire `Me2Comic.app` to
 
 Me2Comic counts each source image once, including two-page spreads. A new conversion replaces the previous JPEG only after encoding succeeds. If you stop processing, completed pages stay in the output folder. Me2Comic refuses to overwrite source images.
 
+Choose an output parent where each book will have its own folder, separate from every input folder. Me2Comic checks for conflicts before writing any pages.
+
 For scripts, use the [embedded command-line tool](docs/CLI.md) to read saved settings and process one or more books without opening a window.
 
 ### Building from source
