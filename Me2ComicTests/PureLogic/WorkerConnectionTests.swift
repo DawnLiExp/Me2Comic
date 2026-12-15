@@ -485,3 +485,81 @@ struct WorkerConnectionTests {
         #expect(processor.engineStatus.engine?.executable.path == helper.path)
     }
 }
+
+@Suite("Worker 启动握手", .serialized, .timeLimit(.minutes(1)))
+struct WorkerHandshakeTests {
+    private func fixture(in root: URL, script: String) throws -> URL {
+        let executable = root.appendingPathComponent("fixture")
+        try ("#!/bin/sh\n" + script).write(to: executable, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
+        return executable
+    }
+
+    @Test("握手成功后不限制单图处理用时")
+    func slowImage() async throws {
+        let root = try temporaryBook()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let plan = ImagePlan.make(input: root.appendingPathComponent("book.png"), dimensions: (2, 3),
+                                  directory: root, duplicate: false, parameters: workerParameters)
+        let script = try fixture(in: root, script: """
+        sleep 0.05
+        echo '{"version":"delayed"}'
+        read -r job
+        sleep 0.8
+        echo '{"id":"\(plan.job.id.uuidString)"}'
+        """)
+        let (connection, info) = try await WorkerConnection.start(at: script, handshakeTimeout: .milliseconds(500))
+        #expect(info.version == "delayed")
+        let response = try await connection.process(plan.job)
+        #expect(response.id == plan.job.id && response.failure == nil)
+        #expect(await connection.finish().status == 0)
+    }
+
+    @Test("无握手时回收进程，忽略 TERM 时仍可退出并重试", arguments: [false, true])
+    func timeoutAndRetry(ignoreTermination: Bool) async throws {
+        let root = try temporaryBook()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let real = try await EngineDescriptor.probe().get()
+        let script = try fixture(in: root, script: """
+        if [ -e "$0.pid" ]; then exec "\(real.executable.path)"; fi
+        \(ignoreTermination ? "trap '' TERM" : ":")
+        echo $$ > "$0.pid"
+        exec /bin/sleep 30
+        """)
+        do {
+            let (connection, _) = try await WorkerConnection.start(at: script, handshakeTimeout: .milliseconds(500))
+            _ = await connection.finish()
+            Issue.record("Unresponsive worker was accepted")
+        } catch {
+            #expect(error.localizedDescription.hasPrefix(String(localized: "WorkerHandshakeTimeout")))
+            if ignoreTermination { #expect(error.localizedDescription.contains("Me2ComicWorker (9)")) }
+        }
+        let raw = try String(contentsOf: script.appendingPathExtension("pid"), encoding: .utf8)
+        let pid = try #require(Int32(raw.trimmingCharacters(in: .whitespacesAndNewlines)))
+        #expect(kill(pid, 0) == -1 && errno == ESRCH)
+        let (connection, info) = try await WorkerConnection.start(at: script)
+        #expect(info.version == real.version)
+        #expect(await connection.finish().status == 0)
+    }
+
+    @Test("等待握手时用户取消优先于超时")
+    func cancellation() async throws {
+        let root = try temporaryBook()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let script = try fixture(in: root, script: "echo $$ > \"$0.pid\"\nexec /bin/sleep 30\n")
+        let marker = script.appendingPathExtension("pid")
+        let task = Task { try await WorkerConnection.start(at: script) }
+        var pid: Int32?
+        let deadline = ContinuousClock.now + .seconds(3)
+        while pid == nil, ContinuousClock.now < deadline {
+            if let line = try? String(contentsOf: marker, encoding: .utf8) {
+                pid = Int32(line.trimmingCharacters(in: .whitespacesAndNewlines))
+            }
+            await Task.yield()
+        }
+        task.cancel()
+        await #expect(throws: CancellationError.self) { _ = try await task.value }
+        let workerPID = try #require(pid)
+        #expect(kill(workerPID, 0) == -1 && errno == ESRCH)
+    }
+}

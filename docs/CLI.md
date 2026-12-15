@@ -80,6 +80,8 @@ An unreadable book folder returns `failed` with its path and the read error. A r
 
 Use `status` to detect cancellation. An intentional stop alone does not add an `error` field. Worker communication errors include the original reason, followed by any diagnostic output and nonzero exit status.
 
+After launching a worker, Me2Comic waits up to 15 seconds for its initial response. A timeout stops the affected processing group and the CLI returns 1. This limit does not apply to image conversion.
+
 | Exit code | Meaning |
 | --- | --- |
 | 0 | Successful query or all jobs succeeded |

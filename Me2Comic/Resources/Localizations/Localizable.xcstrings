@@ -4196,6 +4196,34 @@
         }
       }
     },
+    "WorkerHandshakeTimeout" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Timed out waiting for the image worker to start. Try again."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画像処理プロセスの起動がタイムアウトしました。もう一度お試しください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "等待图像处理进程启动超时，请重试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "等候影像處理程序啟動逾時，請重試。"
+          }
+        }
+      }
+    },
     "WorkerInterrupted" : {
       "localizations" : {
         "en" : {

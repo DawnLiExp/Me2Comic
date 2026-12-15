@@ -53,11 +53,25 @@ struct WorkerConnection: Sendable {
         diagnostic = Task { await ProcessOutputCollector.stderrTail(from: stderr.fileHandleForReading) }
     }
 
-    static func start(at executable: URL) async throws -> (WorkerConnection, WorkerInfo) {
+    static func start(at executable: URL, handshakeTimeout: Duration = .seconds(15)) async throws
+        -> (WorkerConnection, WorkerInfo) {
         try Task.checkCancellation()
         let worker = try WorkerConnection(executable: executable)
         do {
-            let info: WorkerInfo = try await worker.receive()
+            // Only the initial greeting has a deadline. Cancelling receive uses
+            // the same termination and reaping path as a user-initiated stop.
+            let deadline = ContinuousClock.now + handshakeTimeout
+            let info = try await withThrowingTaskGroup(of: WorkerInfo.self) { group in
+                group.addTask { try await worker.receive() }
+                group.addTask {
+                    try await Task.sleep(until: deadline, clock: .continuous)
+                    throw CommunicationError(reason: String(localized: "WorkerHandshakeTimeout"))
+                }
+                defer { group.cancelAll() }
+                guard let greeting = try await group.next() else { throw CancellationError() }
+                return greeting
+            }
+            try Task.checkCancellation()
             return (worker, info)
         } catch {
             let exit = await worker.finish(after: error)
