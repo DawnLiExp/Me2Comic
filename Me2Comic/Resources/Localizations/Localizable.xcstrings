@@ -1932,6 +1932,34 @@
         }
       }
     },
+    "ProcessingIncompleteDirectories" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d images succeeded, %d failed. Could not read %d folders."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "成功 %d 枚、失敗 %d 枚。%d 個のフォルダを読み取れませんでした。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "成功 %d 张，失败 %d 张，另有 %d 个目录无法读取"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "成功 %d 張，失敗 %d 張，另有 %d 個目錄無法讀取"
+          }
+        }
+      }
+    },
     "ProcessingFailed" : {
       "extractionState" : "manual",
       "localizations" : {

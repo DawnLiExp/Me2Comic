@@ -74,6 +74,8 @@ Read stdout as one JSON object per line. Diagnostics go to stderr. The CLI emits
 
 Each result has a status of `succeeded`, `failed` or `cancelled`. The `outputs` array lists files written by this run, including successful replacements. A partial result can contain both files and an `error`. Send SIGINT or SIGTERM to stop. The CLI waits for its workers to exit and lists completed outputs. To retry, submit the unfinished jobs with the same settings snapshot.
 
+An unreadable book folder returns `failed` with its path and the read error. A readable folder without supported images reports that no images were found. Other books continue in both cases.
+
 | Exit code | Meaning |
 | --- | --- |
 | 0 | Successful query or all jobs succeeded |

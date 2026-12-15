@@ -49,6 +49,25 @@ struct CLITests {
         #expect(try Data(contentsOf: source) == original)
     }
 
+    @Test("读取目录失败与空卷分别说明，正常卷继续")
+    func missingAndEmptyBooks() throws {
+        let root = try temporaryBook()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let cli = try #require(Bundle.main.url(forAuxiliaryExecutable: "me2comic-cli"))
+        for name in ["empty", "valid"] {
+            try FileManager.default.createDirectory(at: root.appendingPathComponent(name), withIntermediateDirectories: true)
+        }
+        try writeSpread(root.appendingPathComponent("valid/ok.webp"))
+        let args = try request(in: root, books: ["missing", "empty", "valid"])
+        let events = try invoke(cli, args, expecting: 1)
+        let results = try #require(events.last?["results"] as? [[String: Any]])
+        #expect(results.compactMap { $0["status"] as? String } == ["failed", "failed", "succeeded"])
+        let missing = try #require(results[0]["error"] as? String)
+        #expect(missing.contains("missing"))
+        #expect(!missing.contains(String(format: String(localized: "NoImagesInDir"), root.appendingPathComponent("missing").path)))
+        #expect((results[1]["error"] as? String)?.contains("empty") == true)
+    }
+
     @Test("随 App 安装，按卷返回本次提交的文件和失败结果")
     func embeddedCLI() throws {
         let cli = try #require(Bundle.main.url(forAuxiliaryExecutable: "me2comic-cli"))

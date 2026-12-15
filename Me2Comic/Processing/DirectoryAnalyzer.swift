@@ -10,6 +10,11 @@ import Foundation
 
 // MARK: - Image Directory Analyzer
 
+struct DirectoryAnalysis: Sendable {
+    var books: [DirectoryScanResult] = []
+    var failures: [URL: ProcessingError] = [:]
+}
+
 /// Analyzes image directories for processing categorization
 final class DirectoryAnalyzer: Sendable {
     // MARK: - Properties
@@ -54,169 +59,71 @@ final class DirectoryAnalyzer: Sendable {
         )
     }
     
-    // MARK: - Public Methods
-    
-    /// Analyze input directory and categorize subdirectories.
-    ///
-    /// - Mode B: If the input directory itself contains supported image files,
-    ///   treat it as a single processing unit (subdirectories are ignored).
-    /// - Mode A: Otherwise, enumerate first-level subdirectories as usual.
-    ///
-    /// - Parameters:
-    ///   - inputDir: Parent directory containing subdirectories or images directly
-    ///   - widthThreshold: Threshold for determining if images need splitting
-    /// - Returns: Array of scan results
-    func analyzeAsync(inputDir: URL, widthThreshold: Int) async -> [DirectoryScanResult] {
-        #if DEBUG
-        logHandler("Starting directory analysis for: \(inputDir.path)", .debug, "DirectoryAnalyzer")
-        #endif
-
-        // ── Mode B Detection ─────────────────────────────────────────────────
-        let rootImages = detectRootImages(in: inputDir)
-
-        if !rootImages.isEmpty {
-            logHandler(
-                String(format: String(localized: "ModeBDetected"), rootImages.count, inputDir.lastPathComponent),
-                .info,
-                "DirectoryAnalyzer"
-            )
-
-            // Warn if subdirectories also exist (they will be silently ignored)
-            let fileManager = FileManager.default
-            let subdirectoriesResult = getSubdirectories(in: inputDir, fileManager: fileManager)
-            if case .success(let subdirs) = subdirectoriesResult, !subdirs.isEmpty {
-                logHandler(
-                    String(format: String(localized: "ModeBSubdirIgnored"), subdirs.count),
-                    .warning,
-                    "DirectoryAnalyzer"
-                )
-            }
-
-            let (category, isHighResolution) = await categorizeDirectory(
-                imageFiles: rootImages,
-                widthThreshold: widthThreshold,
-                directoryName: inputDir.lastPathComponent
-            )
-
-            return [DirectoryScanResult(
-                directoryURL: inputDir,
-                imageFiles: rootImages,
-                category: category,
-                isHighResolution: isHighResolution
-            )]
-        }
-
-        // ── Mode A: Original subdirectory logic (unchanged) ──────────────────
-        let fileManager = FileManager.default
-        let subdirectoriesResult = getSubdirectories(in: inputDir, fileManager: fileManager)
-        
-        switch subdirectoriesResult {
-        case .success(let subdirectories):
-            guard !subdirectories.isEmpty else {
-                logHandler(String(localized: "NoSubdirectories"), .warning, "DirectoryAnalyzer")
-                return []
-            }
-            
-            #if DEBUG
-            logHandler("Found \(subdirectories.count) subdirectories to analyze", .debug, "DirectoryAnalyzer")
-            #endif
-            
-            return await analyzeBooks(
-                subdirectories,
-                widthThreshold: widthThreshold
-            )
-            
-        case .failure(let error):
-            logHandler(error.localizedDescription, .error, "DirectoryAnalyzer")
-            return []
-        }
-    }
-    
-    // MARK: - Private Methods
-
-    /// Detect supported image files directly inside the given directory (non-recursive).
-    /// Reuses `getImageFiles(in:)` which already applies `skipsSubdirectoryDescendants`.
-    private func detectRootImages(in directory: URL) -> [URL] {
-        getImageFiles(in: directory)
-    }
-
-    /// Get subdirectories from parent directory
-    private func getSubdirectories(
-        in directory: URL,
-        fileManager: FileManager
-    ) -> Result<[URL], ProcessingError> {
+    /// Direct images take precedence over first-level book directories.
+    func analyzeAsync(inputDir: URL, widthThreshold: Int) async -> DirectoryAnalysis {
         do {
-            let subdirectories = try fileManager.contentsOfDirectory(
-                at: directory,
-                includingPropertiesForKeys: [.isDirectoryKey]
-            ).filter { url in
-                (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+            let images = try imageFiles(in: inputDir)
+            let directories = try FileManager.default.contentsOfDirectory(
+                at: inputDir, includingPropertiesForKeys: [.isDirectoryKey]
+            ).filter { try $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true }
+
+            if !images.isEmpty {
+                logHandler(String(format: String(localized: "ModeBDetected"), images.count, inputDir.lastPathComponent),
+                           .info, "DirectoryAnalyzer")
+                if !directories.isEmpty {
+                    logHandler(String(format: String(localized: "ModeBSubdirIgnored"), directories.count),
+                               .warning, "DirectoryAnalyzer")
+                }
+                let book = await scan(inputDir, images: images, widthThreshold: widthThreshold)
+                return DirectoryAnalysis(books: [book])
             }
-            
-            #if DEBUG
-            logHandler("Retrieved \(subdirectories.count) subdirectories from \(directory.lastPathComponent)", .debug, "DirectoryAnalyzer")
-            #endif
-            
-            return .success(subdirectories)
+            if directories.isEmpty {
+                logHandler(String(localized: "NoSubdirectories"), .warning, "DirectoryAnalyzer")
+            }
+            return await analyzeBooks(directories, widthThreshold: widthThreshold)
         } catch {
-            #if DEBUG
-            logHandler("Failed to enumerate subdirectories: \(error)", .debug, "DirectoryAnalyzer")
-            #endif
-            return .failure(.directoryReadFailed(path: directory.path, underlyingError: error))
+            return DirectoryAnalysis(failures: [inputDir: .directoryReadFailed(path: inputDir.path, underlyingError: error)])
         }
     }
-    
-    /// Scan only the images directly in each book, including explicitly supplied CLI inputs.
-    func analyzeBooks(
-        _ subdirectories: [URL],
-        widthThreshold: Int
-    ) async -> [DirectoryScanResult] {
-        var results: [DirectoryScanResult] = []
-        
-        for subdirectory in subdirectories {
-            guard await isProcessingCheck() else {
-                #if DEBUG
-                logHandler("Directory analysis cancelled", .debug, "DirectoryAnalyzer")
-                #endif
-                return results
+
+    /// A failed listing must not look like an empty book or hide the other books.
+    func analyzeBooks(_ directories: [URL], widthThreshold: Int) async -> DirectoryAnalysis {
+        var result = DirectoryAnalysis()
+        for directory in directories {
+            guard await isProcessingCheck() else { break }
+            do {
+                let images = try imageFiles(in: directory)
+                guard !images.isEmpty else {
+                    logHandler(ProcessingError.noImagesFound(directory: directory.lastPathComponent).localizedDescription,
+                               .warning, "DirectoryAnalyzer")
+                    continue
+                }
+                let book = await scan(directory, images: images, widthThreshold: widthThreshold)
+                result.books.append(book)
+            } catch {
+                result.failures[directory] = .directoryReadFailed(path: directory.path, underlyingError: error)
             }
-            
-            let imageFiles = getImageFiles(in: subdirectory)
-            
-            guard !imageFiles.isEmpty else {
-                logHandler(
-                    ProcessingError.noImagesFound(directory: subdirectory.lastPathComponent).localizedDescription,
-                    .warning,
-                    "DirectoryAnalyzer"
-                )
-                continue
-            }
-            
-            #if DEBUG
-            logHandler("Found \(imageFiles.count) images in \(subdirectory.lastPathComponent)", .debug, "DirectoryAnalyzer")
-            #endif
-            
-            let (category, isHighResolution) = await categorizeDirectory(
-                imageFiles: imageFiles,
-                widthThreshold: widthThreshold,
-                directoryName: subdirectory.lastPathComponent
-            )
-            
-            #if DEBUG
-            logHandler("Categorized \(subdirectory.lastPathComponent) as \(category)\(isHighResolution ? " [High Resolution]" : "")", .debug, "DirectoryAnalyzer")
-            #endif
-            
-            results.append(DirectoryScanResult(
-                directoryURL: subdirectory,
-                imageFiles: imageFiles,
-                category: category,
-                isHighResolution: isHighResolution
-            ))
         }
-        
-        return results
+        return result
     }
-    
+
+    private func imageFiles(in directory: URL) throws -> [URL] {
+        try FileManager.default.contentsOfDirectory(
+            at: directory, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles]
+        ).filter { file in
+            guard Constants.supportedExtensions.contains(file.pathExtension.lowercased()) else { return false }
+            return try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true
+        }
+    }
+
+    private func scan(_ directory: URL, images: [URL], widthThreshold: Int) async -> DirectoryScanResult {
+        let (category, highResolution) = await categorizeDirectory(
+            imageFiles: images, widthThreshold: widthThreshold, directoryName: directory.lastPathComponent
+        )
+        return DirectoryScanResult(directoryURL: directory, imageFiles: images, category: category,
+                                   isHighResolution: highResolution)
+    }
+
     /// Categorize directory based on sample images
     private func categorizeDirectory(
         imageFiles: [URL],
@@ -286,40 +193,5 @@ final class DirectoryAnalyzer: Sendable {
         #endif
         
         return (category, isHighResolution)
-    }
-    
-    /// Get image files from directory (non-recursive)
-    private func getImageFiles(in directory: URL) -> [URL] {
-        guard let enumerator = FileManager.default.enumerator(
-            at: directory,
-            includingPropertiesForKeys: [.isRegularFileKey],
-            options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants]
-        ) else {
-            let error = ProcessingError.directoryReadFailed(
-                path: directory.path,
-                underlyingError: CocoaError(.fileReadUnknown)
-            )
-            logHandler(error.localizedDescription, .error, "DirectoryAnalyzer")
-            return []
-        }
-        
-        var imageFiles: [URL] = []
-        
-        // Use while loop instead of compactMap to avoid type inference issues
-        while let element = enumerator.nextObject() {
-            guard let url = element as? URL,
-                  (try? url.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile ?? false,
-                  Constants.supportedExtensions.contains(url.pathExtension.lowercased())
-            else {
-                continue
-            }
-            imageFiles.append(url)
-        }
-        
-        #if DEBUG
-        logHandler("Enumerated \(imageFiles.count) supported image files in \(directory.lastPathComponent)", .debug, "DirectoryAnalyzer")
-        #endif
-        
-        return imageFiles
     }
 }

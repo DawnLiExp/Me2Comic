@@ -107,7 +107,11 @@ struct ComicRequest {
             let logger = ConsoleLogger()
             let analyzer = DirectoryAnalyzer(logHandler: { logger.log($0, level: $1, source: $2) },
                                              isProcessingCheck: { await token.canContinue() })
-            let scans = await analyzer.analyzeBooks(group.map(\.directory), widthThreshold: parameters.widthThreshold)
+            let analysis = await analyzer.analyzeBooks(group.map(\.directory), widthThreshold: parameters.widthThreshold)
+            for error in analysis.failures.values {
+                logger.log(error.localizedDescription, level: .error, source: "DirectoryAnalyzer")
+            }
+            let scans = analysis.books
             var progress = Dictionary(uniqueKeysWithValues: scans.map {
                 ($0.directoryURL.lastPathComponent, BookProgress(remaining: $0.imageFiles.count))
             })
@@ -126,7 +130,8 @@ struct ComicRequest {
             for book in group {
                 let result = progress[book.directory.lastPathComponent]?.result(for: book.id, stoppedBy: failure)
                     ?? BookResult(id: book.id, status: Task.isCancelled ? "cancelled" : "failed", outputs: [],
-                                  error: failure ?? ProcessingError.noImagesFound(directory: book.input).localizedDescription)
+                                  error: analysis.failures[book.directory]?.localizedDescription ?? failure
+                                      ?? ProcessingError.noImagesFound(directory: book.input).localizedDescription)
                 results[book.id] = result
                 Me2ComicCLI.emit(Event(event: "job_result", id: book.id, result: result))
             }

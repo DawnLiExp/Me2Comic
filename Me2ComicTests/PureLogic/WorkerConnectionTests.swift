@@ -110,6 +110,56 @@ struct WorkerConnectionTests {
         Issue.record("Empty app must fail its probe")
     }
 
+    @Test("不可读的卷单独汇报，可读卷继续，空目录不计失败", arguments: [true, false])
+    func unreadableBook(withValidBook: Bool) async throws {
+        let files = FileManager.default
+        let root = try temporaryBook()
+        defer { try? files.removeItem(at: root) }
+        let input = root.appendingPathComponent("books")
+        let denied = input.appendingPathComponent("denied")
+        let output = root.appendingPathComponent("out")
+        for dir in [denied, input.appendingPathComponent("empty")] {
+            try files.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+        try writeSpread(denied.appendingPathComponent("lost.webp"))
+        try files.setAttributes([.posixPermissions: 0], ofItemAtPath: denied.path)
+        defer { try? files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: denied.path) }
+        if withValidBook {
+            let valid = input.appendingPathComponent("valid")
+            try files.createDirectory(at: valid, withIntermediateDirectories: true)
+            try writeSpread(valid.appendingPathComponent("ok.webp"))
+        }
+        let state = ProcessingStateManager()
+        let (events, completion) = AsyncStream<ProcessingSummary>.makeStream()
+        let processor = ImageProcessor(stateManager: state, logger: ProcessingLogger(),
+                                       notify: { summary, _ in completion.yield(summary) })
+        processor.checkEngine()
+        await processor.waitForDetection()
+        processor.processImages(inputDir: input, outputDir: output, parameters: workerParameters)
+        var iterator = events.makeAsyncIterator()
+        let summary = try #require(await iterator.next())
+        #expect(summary.unreadableDirectories == 1)
+        #expect(summary.success == (withValidBook ? 1 : 0))
+        #expect(summary.failed == 0)
+        #expect(state.totalImagesToProcess == summary.success)
+        #expect(files.fileExists(atPath: output.appendingPathComponent("valid/ok-1.jpg").path) == withValidBook)
+        #expect(!files.fileExists(atPath: output.appendingPathComponent("denied").path))
+    }
+
+    @Test("读取根目录失败与取消扫描有不同结果")
+    func rootScanFailure() async throws {
+        let root = try temporaryBook()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let missing = root.appendingPathComponent("missing")
+        let scanner = DirectoryAnalyzer(logHandler: { _ in }, isProcessingCheck: { true })
+        let result = await scanner.analyzeAsync(inputDir: missing, widthThreshold: 3000)
+        #expect(result.books.isEmpty)
+        #expect(result.failures[missing]?.localizedDescription.contains("missing") == true)
+        let stopped = DirectoryAnalyzer(logHandler: { _ in }, isProcessingCheck: { false })
+        let cancelled = await stopped.analyzeBooks([missing], widthThreshold: 3000)
+        #expect(cancelled.books.isEmpty && cancelled.failures.isEmpty)
+    }
+
     @Test("跨批处理特殊路径，逐图统计失败，双页重跑替换")
     func mixedResults() async throws {
         let root = try temporaryBook()
@@ -217,7 +267,7 @@ struct WorkerConnectionTests {
         let (events, completion) = AsyncStream<Int>.makeStream()
         let processor = ImageProcessor(stateManager: state, logger: ProcessingLogger(),
             detector: { .success(EngineDescriptor(executable: script, version: "fixture")) },
-            notify: { success, _, _ in completion.yield(success) })
+            notify: { summary, _ in completion.yield(summary.success) })
         processor.checkEngine()
         await processor.waitForDetection()
         processor.processImages(inputDir: root, outputDir: output, parameters: workerParameters)
@@ -251,7 +301,7 @@ struct WorkerConnectionTests {
         let state = ProcessingStateManager()
         let (events, completion) = AsyncStream<[Int]>.makeStream()
         let processor = ImageProcessor(stateManager: state, logger: ProcessingLogger(),
-            notify: { success, failed, _ in completion.yield([success, failed]) })
+            notify: { summary, _ in completion.yield([summary.success, summary.failed]) })
         processor.checkEngine()
         await processor.waitForDetection()
         processor.processImages(inputDir: root, outputDir: root.appendingPathComponent("out"), parameters: workerParameters)
@@ -303,9 +353,9 @@ struct WorkerConnectionTests {
         let (finished, completion) = AsyncStream<Int>.makeStream()
         let firstState = ProcessingStateManager(), secondState = ProcessingStateManager()
         let first = ImageProcessor(stateManager: firstState, logger: ProcessingLogger(),
-            detector: { .success(engine) }, notify: { _, _, _ in Issue.record("Cancelled run completed") })
+            detector: { .success(engine) }, notify: { _, _ in Issue.record("Cancelled run completed") })
         let second = ImageProcessor(stateManager: secondState, logger: ProcessingLogger(),
-            detector: { .success(engine) }, notify: { success, _, _ in completion.yield(success) })
+            detector: { .success(engine) }, notify: { summary, _ in completion.yield(summary.success) })
         first.checkEngine()
         second.checkEngine()
         await first.waitForDetection()
@@ -335,7 +385,7 @@ struct WorkerConnectionTests {
         let state = ProcessingStateManager()
         let processor = ImageProcessor(stateManager: state, logger: ProcessingLogger(), detector: {
             await EngineDescriptor.probe(in: bundle)
-        }, notify: { _, _, _ in Issue.record("Failed startup reported completion") })
+        }, notify: { _, _ in Issue.record("Failed startup reported completion") })
         processor.checkEngine()
         await processor.waitForDetection()
         try #require(processor.engineStatus.engine?.executable.path == helper.path)

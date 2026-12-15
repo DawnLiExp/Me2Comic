@@ -17,27 +17,6 @@ final class NotificationManager: Sendable {
         return try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
     }
 
-    /// Send processing completion notification
-    /// - Parameters:
-    ///   - processedCount: Number of successfully processed images
-    ///   - failedCount: Number of failed images
-    ///   - duration: Processing duration string
-    func sendCompletionNotification(
-        processedCount: Int,
-        failedCount: Int,
-        duration: String
-    ) async throws {
-        let subtitle = failedCount > 0
-            ? String(format: String(localized: "ProcessingCompleteWithFailures"), processedCount, failedCount)
-            : String(format: String(localized: "ProcessingCompleteSuccess"), processedCount)
-
-        try await sendNotification(
-            title: String(localized: "ProcessingCompleteTitle"),
-            subtitle: subtitle,
-            body: duration
-        )
-    }
-
     func sendNotification(title: String, subtitle: String, body: String) async throws {
         // Notification identifier for managing duplicate notifications
         let identifier = "me2.comic.me2comic.processing.complete"
