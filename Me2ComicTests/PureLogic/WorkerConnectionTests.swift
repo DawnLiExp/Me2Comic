@@ -269,6 +269,59 @@ struct WorkerConnectionTests {
         #expect(results.failedCount == 1 && results.successCount == 1)
         #expect(results.failureDetails.first?.0 == inputs[0])
         #expect(results.failureDetails.first?.1.detail.contains("fixture-error") == true)
+        #expect(results.failureDetails.first?.1.detail.hasPrefix(String(localized: "WorkerIncompleteResponse")) == true)
+    }
+
+    @Test("回执 ID 错误优先于清理信号，保留旧成品并重建连接")
+    func wrongResponseID() async throws {
+        let root = try temporaryBook()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let engine = try await EngineDescriptor.probe().get()
+        let script = root.appendingPathComponent("fixture")
+        let output = root.appendingPathComponent("out")
+        let folder = output.appendingPathComponent(root.lastPathComponent)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let body = """
+        #!/bin/sh
+        if [ -e "$0.started" ]; then exec "\(engine.executable.path)"; fi
+        touch "$0.started"
+        echo '{"version":"fixture"}'
+        read -r request
+        echo 'worker-detail' >&2
+        echo '{"id":"00000000-0000-0000-0000-000000000000"}'
+        exec /bin/sleep 10
+        """
+        try body.write(to: script, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
+        let inputs = ["one.webp", "two.webp"].map { root.appendingPathComponent($0) }
+        try inputs.forEach(writeSpread)
+        let old = folder.appendingPathComponent("one-1.jpg")
+        try Data("before".utf8).write(to: old)
+        let result = try await run(inputs, output: output, executable: script)
+        let detail = try #require(result.failureDetails.first?.1.detail)
+        #expect(detail.hasPrefix(String(localized: "WorkerResponseIDMismatch")))
+        #expect(detail.contains("worker-detail"))
+        #expect(result.failedCount == 1 && result.successCount == 1)
+        #expect(try Data(contentsOf: old) == Data("before".utf8))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted() ==
+                ["one-1.jpg", "two-1.jpg", "two-2.jpg"])
+    }
+
+    @Test("无效握手保留解析原因和标准错误")
+    func invalidHandshake() async throws {
+        let root = try temporaryBook()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let script = root.appendingPathComponent("fixture")
+        try "#!/bin/sh\necho 'fixture-error' >&2\necho invalid\n".write(to: script, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
+        do {
+            let (worker, _) = try await WorkerConnection.start(at: script)
+            _ = await worker.finish()
+            Issue.record("Malformed handshake accepted")
+        } catch {
+            #expect(error.localizedDescription.hasPrefix(String(localized: "WorkerInvalidResponse")))
+            #expect(error.localizedDescription.contains("fixture-error"))
+        }
     }
 
     @Test("停止正在处理的窗口，等待子进程退出后可立即重开")

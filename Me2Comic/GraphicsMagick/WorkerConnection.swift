@@ -25,6 +25,11 @@ struct EngineDescriptor: Sendable {
 
 /// One connection belongs to one queue consumer, with one outstanding job at a time.
 struct WorkerConnection: Sendable {
+    private struct CommunicationError: LocalizedError {
+        let reason: String
+        var errorDescription: String? { reason }
+    }
+
     private let child: ManagedChildProcess
     private let input: FileHandle
     private let output: AsyncStream<Data>
@@ -55,9 +60,9 @@ struct WorkerConnection: Sendable {
             let info: WorkerInfo = try await worker.receive()
             return (worker, info)
         } catch {
-            let exit = await worker.finish(terminate: true)
+            let exit = await worker.finish(after: error)
             try Task.checkCancellation()
-            throw ImageFailure(stage: .worker, detail: exit.detail)
+            throw CommunicationError(reason: exit.detail)
         }
     }
 
@@ -66,28 +71,41 @@ struct WorkerConnection: Sendable {
         var data = try JSONEncoder().encode(job)
         data.append(0x0A)
         let request = data
-        try await withCheckedThrowingContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
-                continuation.resume(with: Result { try input.write(contentsOf: request) })
+        do {
+            try await withCheckedThrowingContinuation { continuation in
+                DispatchQueue.global(qos: .userInitiated).async {
+                    continuation.resume(with: Result { try input.write(contentsOf: request) })
+                }
             }
+        } catch {
+            throw CommunicationError(reason: String(format: String(localized: "WorkerRequestWriteFailed"),
+                                                    error.localizedDescription))
         }
         let result: ImageResult = try await receive()
-        guard result.id == job.id else { throw CocoaError(.fileReadCorruptFile) }
+        guard result.id == job.id else {
+            throw CommunicationError(reason: String(localized: "WorkerResponseIDMismatch"))
+        }
         return result
     }
 
     private func receive<T: Decodable & Sendable>() async throws -> T {
         try await withTaskCancellationHandler {
-            let value: T = try await ProcessOutputCollector.readRecord(from: output)
-            try Task.checkCancellation()
-            return value
+            do {
+                let value: T = try await ProcessOutputCollector.readRecord(from: output)
+                try Task.checkCancellation()
+                return value
+            } catch is DecodingError {
+                throw CommunicationError(reason: String(localized: "WorkerInvalidResponse"))
+            } catch CocoaError.fileReadCorruptFile {
+                throw CommunicationError(reason: String(localized: "WorkerIncompleteResponse"))
+            }
         } onCancel: {
             child.cancel()
         }
     }
 
-    func finish(terminate: Bool = false) async -> (status: Int32, detail: String) {
-        if terminate { child.cancel() }
+    func finish(after error: Error? = nil) async -> (status: Int32, detail: String) {
+        if error != nil { child.cancel() }
         try? input.close()
         let status = await withTaskCancellationHandler {
             await child.waitForExit()
@@ -95,7 +113,11 @@ struct WorkerConnection: Sendable {
             child.cancel()
         }
         let data = await diagnostic.value
-        let detail = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-        return (status, detail.isEmpty ? "Me2ComicWorker (\(status))" : detail)
+        let stderr = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        var details = [String]()
+        if let error, !(error is CancellationError) { details.append(error.localizedDescription) }
+        if !stderr.isEmpty { details.append(stderr) }
+        if status != 0 { details.append("Me2ComicWorker (\(status))") }
+        return (status, details.joined(separator: " · "))
     }
 }

@@ -56,7 +56,7 @@ private struct BookProgress {
         var failure = error
         let cancelled = remaining > 0 && Task.isCancelled
         if remaining > 0 {
-            failure = reason ?? "Processing stopped before the book was complete."
+            if !cancelled { failure = reason ?? "Processing stopped before the book was complete." }
         } else if failure == nil {
             for file in files {
                 if case .failure(let issue) = ImageIOHelper.getImageDimensions(imagePath: file.path) {
@@ -123,20 +123,21 @@ struct ComicRequest {
                 ) { input, result in
                     progress[input.deletingLastPathComponent().lastPathComponent]?.record(input, result)
                 }
+            } catch is CancellationError {
+                // The cancelled status and exit code 130 describe an intentional stop.
             } catch {
                 failure = error.localizedDescription
             }
             for book in group {
                 let result = progress[book.directory.lastPathComponent]?.result(for: book.id, stoppedBy: failure)
                     ?? BookResult(id: book.id, status: Task.isCancelled ? "cancelled" : "failed", outputs: [],
-                                  error: analysis.failures[book.directory]?.localizedDescription ?? failure
-                                      ?? ProcessingError.noImagesFound(directory: book.input).localizedDescription)
+                                  error: Task.isCancelled ? nil : analysis.failures[book.directory]?.localizedDescription
+                                      ?? failure ?? ProcessingError.noImagesFound(directory: book.input).localizedDescription)
                 results[book.id] = result
                 Me2ComicCLI.emit(Event(event: "job_result", id: book.id, result: result))
             }
         }
-        let ordered = jobs.map { results[$0.id] ?? BookResult(id: $0.id, status: "cancelled", outputs: [],
-                                                            error: "Cancelled before starting") }
+        let ordered = jobs.map { results[$0.id] ?? BookResult(id: $0.id, status: "cancelled", outputs: [], error: nil) }
         Me2ComicCLI.emit(Event(event: "summary", results: ordered))
         if Task.isCancelled { return 130 }
         return ordered.allSatisfy { $0.status == "succeeded" } ? 0 : 1

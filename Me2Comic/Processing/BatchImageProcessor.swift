@@ -54,10 +54,10 @@ struct BatchImageProcessor: Sendable {
                             await queue.markCompleted()
                         }
                     } catch {
-                        _ = await consumer.worker?.finish(terminate: true)
+                        await consumer.finish(after: error)
                         throw error
                     }
-                    _ = await consumer.worker?.finish()
+                    await consumer.finish()
                 }
             }
             // Propagate startup failures immediately, cancelling sibling consumers.
@@ -110,7 +110,16 @@ struct BatchImageProcessor: Sendable {
 
     private struct Consumer {
         let executable: URL
-        var worker: WorkerConnection?
+        private var worker: WorkerConnection?
+
+        init(executable: URL) { self.executable = executable }
+
+        @discardableResult
+        mutating func finish(after error: Error? = nil) async -> String {
+            guard let worker else { return "" }
+            self.worker = nil
+            return await worker.finish(after: error).detail
+        }
 
         mutating func process(_ plan: ImagePlan) async throws -> Result<[URL], ImageFailure> {
             let connection: WorkerConnection
@@ -132,10 +141,9 @@ struct BatchImageProcessor: Sendable {
                 result = try await connection.process(plan.job)
             } catch {
                 // Reap before cleaning files. Never repeat the job that crashed the worker.
-                let exit = await connection.finish(terminate: true)
-                worker = nil
+                let detail = await finish(after: error)
                 try Task.checkCancellation()
-                return .failure(ImageFailure(stage: .worker, detail: exit.detail))
+                return .failure(ImageFailure(stage: .worker, detail: detail))
             }
 
             try Task.checkCancellation()

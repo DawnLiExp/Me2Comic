@@ -78,6 +78,8 @@ Each result has a status of `succeeded`, `failed` or `cancelled`. The `outputs` 
 
 An unreadable book folder returns `failed` with its path and the read error. A readable folder without supported images reports that no images were found. Other books continue in both cases.
 
+Use `status` to detect cancellation. An intentional stop alone does not add an `error` field. Worker communication errors include the original reason, followed by any diagnostic output and nonzero exit status.
+
 | Exit code | Meaning |
 | --- | --- |
 | 0 | Successful query or all jobs succeeded |

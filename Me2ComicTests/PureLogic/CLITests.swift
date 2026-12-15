@@ -135,8 +135,8 @@ struct CLITests {
         #expect(invalid.first?["event"] as? String == "error")
     }
 
-    @Test("查询不启动 Worker，处理时按需启动并响应终止信号")
-    func lazyStartAndCancel() throws {
+    @Test("查询不启动 Worker，取消保留状态且无底层异常文字", arguments: ["TERM", "INT"])
+    func lazyStartAndCancel(signal: String) throws {
         let root = try temporaryBook()
         defer { try? FileManager.default.removeItem(at: root) }
         let bin = root.appendingPathComponent("Fixture.app/Contents/MacOS")
@@ -152,7 +152,7 @@ struct CLITests {
         echo $$ >> "$0.pids"
         echo '{"version":"fixture"}'
         read -r job || exit 0
-        kill -TERM "$PPID"
+        kill -\(signal) "$PPID"
         exec /bin/sleep 10
         """
         try script.write(to: worker, atomically: true, encoding: .utf8)
@@ -166,6 +166,7 @@ struct CLITests {
         let events = try invoke(cli, request(in: root, books: ["Fixture.app/Contents/MacOS"]), expecting: 130)
         let results = try #require(events.last?["results"] as? [[String: Any]])
         #expect(results.first?["status"] as? String == "cancelled")
+        #expect(results.first?["error"] == nil)
         let pids = try String(contentsOf: marker, encoding: .utf8).split(separator: "\n")
         #expect(pids.count == 1)
         let pid = try #require(pids.last.flatMap { Int32($0) })
