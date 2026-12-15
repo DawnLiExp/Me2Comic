@@ -154,8 +154,7 @@ class ImageProcessor {
 
     private func run(inputDir: URL, outputDir: URL, parameters: ProcessingParameters,
                      engine: EngineDescriptor, token: ProcessingCancellationToken) async throws {
-        let log = LoggerFactory.createLoggerClosure(from: logger)
-        let analyzer = DirectoryAnalyzer(logHandler: log, isProcessingCheck: { await token.canContinue() })
+        let analyzer = DirectoryAnalyzer(logHandler: logger.log, isProcessingCheck: { await token.canContinue() })
         let analysis = await analyzer.analyzeAsync(inputDir: inputDir, widthThreshold: parameters.widthThreshold)
         try Task.checkCancellation()
         for failure in analysis.failures.values {

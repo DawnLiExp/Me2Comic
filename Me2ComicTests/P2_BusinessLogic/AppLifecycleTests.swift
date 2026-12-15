@@ -100,3 +100,44 @@ struct AppLifecycleTests {
         #expect(!p.isClosing && !lifecycle.isBusy)
     }
 }
+
+@Suite("日志生命周期")
+@MainActor
+struct ProcessingLoggerTests {
+    private final class Reference {
+        weak var value: ProcessingLogger?
+    }
+
+    @Test("临时处理器销毁后，有日志和无日志的对象都能释放")
+    func releasesLoggers() async {
+        let references = (0..<40).map { index in
+            let logger = ProcessingLogger()
+            let processor = ImageProcessor(stateManager: ProcessingStateManager(), logger: logger)
+            let reference = Reference()
+            reference.value = processor.logger
+            if index.isMultiple(of: 2) { processor.logger.appendLog("test") }
+            return reference
+        }
+        let deadline = ContinuousClock.now + .seconds(2)
+        while references.contains(where: { $0.value != nil }), ContinuousClock.now < deadline {
+            await Task.yield()
+        }
+        #expect(references.compactMap(\.value).isEmpty)
+    }
+
+    @Test("日志仍保留最近 100 条，按写入顺序显示")
+    func visibleMessages() async {
+        weak var released: ProcessingLogger?
+        do {
+            let logger = ProcessingLogger()
+            released = logger
+            for index in 0..<105 { logger.appendLog(String(index)) }
+            let deadline = ContinuousClock.now + .seconds(2)
+            while logger.logMessages.last?.message != "104", ContinuousClock.now < deadline {
+                await Task.yield()
+            }
+            #expect(logger.logMessages.map(\.message) == (5..<105).map(String.init))
+        }
+        #expect(released == nil)
+    }
+}

@@ -115,38 +115,50 @@ final class ProcessingLogger: LoggingProtocol {
     // MARK: - Properties
     
     var logMessages: [LogEntry] = []
-    private var logContinuation: AsyncStream<LogEntry>.Continuation?
-    private var debugLogContinuation: AsyncStream<LogEntry>.Continuation?
-    
-    // MARK: - Constants
-    
-    private enum Constants {
-        static let maxLogMessages = 100
-        static let maxDebugMessages = 500
-    }
-    
-    // MARK: - Initialization
-    
+    private let logContinuation: AsyncStream<LogEntry>.Continuation
+    #if DEBUG
+    private let debugLogContinuation: AsyncStream<LogEntry>.Continuation
+    #endif
+    private static let maxLogMessages = 100
+
     init() {
-        setupLogStreams()
-    }
-    
-    // MARK: - Public Methods
-    
-    /// Unified logging interface
-    /// Unified logging interface
-    nonisolated func log(_ message: String, level: LogLevel = .info, source: String? = nil) {
-        let entry = LogEntry(message: message, level: level, source: source)
-        
-        Task { @MainActor in
-            logContinuation?.yield(entry)
-            
-            #if DEBUG
-            debugLogContinuation?.yield(entry)
-            #endif
+        let (uiStream, uiContinuation) = AsyncStream<LogEntry>.makeStream()
+        logContinuation = uiContinuation
+        #if DEBUG
+        let (debugStream, debugContinuation) = AsyncStream<LogEntry>.makeStream()
+        debugLogContinuation = debugContinuation
+        Task {
+            for await entry in debugStream { print(entry.debugMessage) }
+        }
+        #endif
+
+        // Only retain the logger while delivering an entry, never while waiting.
+        Task { [weak self] in
+            for await entry in uiStream where entry.level.isUserVisible {
+                guard let self else { break }
+                logMessages.append(entry)
+                if logMessages.count > Self.maxLogMessages {
+                    logMessages.removeFirst(logMessages.count - Self.maxLogMessages)
+                }
+            }
         }
     }
-    
+
+    deinit {
+        logContinuation.finish()
+        #if DEBUG
+        debugLogContinuation.finish()
+        #endif
+    }
+
+    nonisolated func log(_ message: String, level: LogLevel = .info, source: String? = nil) {
+        let entry = LogEntry(message: message, level: level, source: source)
+        logContinuation.yield(entry)
+        #if DEBUG
+        debugLogContinuation.yield(entry)
+        #endif
+    }
+
     /// Append single log message (legacy compatibility)
     func appendLog(_ message: String) {
         log(message, level: .info)
@@ -210,54 +222,6 @@ final class ProcessingLogger: LoggingProtocol {
             return String(format: String(localized: "ProcessingTimeSeconds"), seconds)
         } else {
             return String(format: String(localized: "ProcessingTimeMinutesSeconds"), seconds / 60, seconds % 60)
-        }
-    }
-    
-    // MARK: - Private Methods
-    
-    /// Configure async log streams for ordered message delivery
-    private func setupLogStreams() {
-        // UI log stream (user-visible messages only)
-        let (uiStream, uiContinuation) = AsyncStream<LogEntry>.makeStream()
-        logContinuation = uiContinuation
-        
-        Task {
-            for await entry in uiStream {
-                if entry.level.isUserVisible {
-                    logMessages.append(entry)
-
-                    if logMessages.count > Constants.maxLogMessages {
-                        logMessages.removeFirst(logMessages.count - Constants.maxLogMessages)
-                    }
-                }
-            }
-        }
-        
-        #if DEBUG
-        // Debug log stream (all messages with detailed formatting)
-        let (debugStream, debugContinuation) = AsyncStream<LogEntry>.makeStream()
-        debugLogContinuation = debugContinuation
-        
-        Task {
-            for await entry in debugStream {
-                print(entry.debugMessage)
-            }
-        }
-        #endif
-    }
-}
-
-// MARK: - Logger Factory
-
-/// Factory for creating logger instances with consistent configuration
-@MainActor
-struct LoggerFactory {
-    /// Create logger closure for sendable contexts
-    static func createLoggerClosure(from logger: ProcessingLogger) -> @Sendable (String, LogLevel, String?) -> Void {
-        return { @Sendable message, level, source in
-            Task { @MainActor in
-                logger.log(message, level: level, source: source)
-            }
         }
     }
 }
