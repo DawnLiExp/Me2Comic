@@ -58,6 +58,8 @@ final class AppLifecycle: NSObject, NSWindowDelegate {
     @ObservationIgnored private let requestExit: () -> Void
     @ObservationIgnored private let replyTermination: (Bool) -> Void
     @ObservationIgnored private let reportRestartError: (Error) -> Void
+    @ObservationIgnored private var pendingParameters: AppSettingsStore?
+    @ObservationIgnored private var parameterSaveTask: Task<Void, Never>?
     private var transitionTask: Task<Void, Never>?
 
     init(
@@ -87,6 +89,23 @@ final class AppLifecycle: NSObject, NSWindowDelegate {
     }
 
     func waitForTransition() async { await transitionTask?.value }
+
+    // All windows share one saved snapshot. Only the last editor may publish it.
+    func parametersChanged(in settings: AppSettingsStore) {
+        parameterSaveTask?.cancel()
+        pendingParameters = settings
+        parameterSaveTask = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+            guard !Task.isCancelled else { return }
+            self?.savePendingParameters()
+        }
+    }
+
+    private func savePendingParameters() {
+        pendingParameters?.saveParameters()
+        pendingParameters = nil
+        parameterSaveTask = nil
+    }
 
     private static func confirmStopping(in window: NSWindow?) async -> Bool {
         let alert = NSAlert()
@@ -163,8 +182,11 @@ final class AppLifecycle: NSObject, NSWindowDelegate {
                 return false
             }
         }
+        if targets.contains(where: { $0.settings === pendingParameters }) {
+            parameterSaveTask?.cancel()
+            savePendingParameters()
+        }
         for entry in targets {
-            entry.settings.saveParameters()
             await entry.processor.cancelAndWait()
         }
         return true

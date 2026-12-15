@@ -36,9 +36,6 @@ struct ImageProcessorView: View {
     /// Distinguishes user-initiated directory selections from programmatic loads (for logging)
     @State private var isUserSelection = false
 
-    /// Debounce task for parameter auto-save
-    @State private var parameterSaveTask: Task<Void, Never>?
-
     // MARK: - Initialization
 
     init() {
@@ -115,10 +112,12 @@ struct ImageProcessorView: View {
             if imageProcessor.engineStatus.isChecking { imageProcessor.checkEngine() }
             logLoadedDirectories()
         }
-        .onDisappear { parameterSaveTask?.cancel() }
         .onChange(of: settings.inputDirectory) { handleInputDirectoryChange() }
         .onChange(of: settings.outputDirectory) { handleOutputDirectoryChange() }
-        .onChange(of: settings.parametersHash) { handleParametersChange() }
+        .onChange(of: settings.parametersHash) {
+            refreshValidation()
+            AppLifecycle.shared.parametersChanged(in: settings)
+        }
     }
 
     // MARK: - Processing
@@ -193,19 +192,4 @@ struct ImageProcessorView: View {
         }
     }
 
-    // MARK: - Parameter Persistence
-
-    /// Debounced save: waits 500ms after last change before writing to UserDefaults
-    private func handleParametersChange() {
-        refreshValidation()
-        parameterSaveTask?.cancel()
-        parameterSaveTask = Task {
-            try? await Task.sleep(for: .milliseconds(500))
-            guard !Task.isCancelled else { return }
-            settings.saveParameters()
-            #if DEBUG
-            logger.logDebug("Parameters saved to UserDefaults", source: "ImageProcessorView")
-            #endif
-        }
-    }
 }

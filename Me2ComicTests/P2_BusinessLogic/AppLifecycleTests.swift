@@ -49,17 +49,72 @@ struct AppLifecycleTests {
         let lifecycle = AppLifecycle(confirmStop: { _ in true }, replyTermination: { replies.append($0) })
         let first = window(), second = window()
         let p1 = processor(), p2 = processor()
-        let store = defaults(), settings = AppSettingsStore(defaults: defaults())
+        let store = defaults()
+        let settings = AppSettingsStore(defaults: store)
         let firstSettings = AppSettingsStore(defaults: store)
-        firstSettings.quality = "91"
         lifecycle.register(window: first, processor: p1, settings: firstSettings)
         lifecycle.register(window: second, processor: p2, settings: settings)
+        settings.resizeHeight = "1200"
+        lifecycle.parametersChanged(in: settings)
+        firstSettings.quality = "91"
+        lifecycle.parametersChanged(in: firstSettings)
         #expect(lifecycle.requestTermination() == .terminateLater)
         await lifecycle.waitForTransition()
         #expect(replies == [true])
         #expect(p1.cleanupCount == 1 && p2.cleanupCount == 1)
         #expect(store.string(forKey: AppSettingsStore.Keys.quality) == "91")
+        #expect(store.string(forKey: AppSettingsStore.Keys.resizeHeight) == firstSettings.resizeHeight)
         #expect(lifecycle.requestTermination() == .terminateNow)
+    }
+
+    @Test("未修改的窗口关闭时不会覆盖另一窗口已保存的整套参数")
+    func closeUneditedWindow() async throws {
+        let store = defaults()
+        let editor = AppSettingsStore(defaults: store)
+        let other = AppSettingsStore(defaults: store)
+        let first = window(), second = window()
+        let lifecycle = AppLifecycle(confirmStop: { _ in true })
+        lifecycle.register(window: first, processor: processor(), settings: editor)
+        lifecycle.register(window: second, processor: processor(), settings: other)
+        editor.quality = "92"
+        editor.useGrayColorspace = false
+        lifecycle.parametersChanged(in: editor)
+        let deadline = ContinuousClock.now + .seconds(3)
+        while store.string(forKey: AppSettingsStore.Keys.quality) != "92", ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(store.string(forKey: AppSettingsStore.Keys.quality) == "92")
+        #expect(!lifecycle.windowShouldClose(second))
+        await lifecycle.waitForTransition()
+        let reopened = AppSettingsStore(defaults: store, loadSavedDirectories: false)
+        #expect(reopened.quality == "92" && !reopened.useGrayColorspace)
+    }
+
+    @Test("交替编辑后立即关闭或重启，只补存最后编辑的窗口", arguments: [true, false])
+    func flushLatestEditor(restart: Bool) async {
+        let store = defaults()
+        let a = AppSettingsStore(defaults: store), b = AppSettingsStore(defaults: store)
+        let first = window(), second = window()
+        let lifecycle = AppLifecycle(confirmStop: { _ in true }, launchReplacement: {}, requestExit: {})
+        lifecycle.register(window: first, processor: processor(), settings: a)
+        lifecycle.register(window: second, processor: processor(), settings: b)
+        a.quality = "62"
+        lifecycle.parametersChanged(in: a)
+        b.resizeHeight = "1880"
+        lifecycle.parametersChanged(in: b)
+        a.quality = "90"
+        a.threadCount = 1
+        a.batchSize = "12"
+        lifecycle.parametersChanged(in: a)
+        if restart {
+            await lifecycle.restart()
+        } else {
+            #expect(!lifecycle.windowShouldClose(first))
+            await lifecycle.waitForTransition()
+        }
+        let latest = AppSettingsStore(defaults: store, loadSavedDirectories: false)
+        #expect(latest.quality == "90" && latest.resizeHeight == a.resizeHeight)
+        #expect(latest.threadCount == 1 && latest.batchSize == "12")
     }
 
     @Test("关闭最后主窗口请求退出，设置窗口不被登记")
