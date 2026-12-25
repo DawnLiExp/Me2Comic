@@ -423,22 +423,33 @@ struct WorkerConnectionTests {
         #expect(page.colorSpace?.model == .monochrome)
     }
 
-    @Test("原生灰度 JPEG 放大和缩小保留灰度通道与细线", arguments: [(66, 55), (103, 85)])
-    func grayscaleJPEG(target: Int, expectedWidth: Int) async throws {
+    enum JPEGContent { case gray, neutralRGB, colorPatch }
+
+    @Test("JPEG 缩放保留灰度或 RGB 通道、细线与局部颜色", arguments: [
+        (JPEGContent.gray, 66, 55), (.gray, 103, 85),
+        (.neutralRGB, 66, 55), (.neutralRGB, 103, 85), (.colorPatch, 66, 55)
+    ])
+    func resizeJPEG(content: JPEGContent, target: Int, expectedWidth: Int) async throws {
         let root = try temporaryBook()
         defer { try? FileManager.default.removeItem(at: root) }
         let input = root.appendingPathComponent("lines.jpg")
         let output = root.appendingPathComponent("scaled.jpg")
         let reference = root.appendingPathComponent("reference.jpg")
-        let gray = CGColorSpaceCreateDeviceGray()
+        let rgb = content != .gray
+        let space = rgb ? CGColorSpaceCreateDeviceRGB() : CGColorSpaceCreateDeviceGray()
+        let layout: CGImageAlphaInfo = rgb ? .noneSkipLast : .none
         let bitmap = try #require(CGContext(data: nil, width: 83, height: 100, bitsPerComponent: 8,
-            bytesPerRow: 0, space: gray, bitmapInfo: CGImageAlphaInfo.none.rawValue))
+            bytesPerRow: 0, space: space, bitmapInfo: layout.rawValue))
         bitmap.setFillColor(gray: 1, alpha: 1)
         bitmap.fill(CGRect(x: 0, y: 0, width: 83, height: 100))
         bitmap.setFillColor(gray: 0, alpha: 1)
         for i in stride(from: 0, to: 80, by: 5) {
             bitmap.fill(CGRect(x: i, y: i, width: 1, height: 20))
             bitmap.fill(CGRect(x: i, y: 98 - i, width: 7, height: 2))
+        }
+        if content == .colorPatch {
+            bitmap.setFillColor(red: 1, green: 0, blue: 0, alpha: 1)
+            bitmap.fill(CGRect(x: 34, y: 42, width: 16, height: 16))
         }
         let destination = try #require(CGImageDestinationCreateWithURL(input as CFURL, "public.jpeg" as CFString, 1, nil))
         CGImageDestinationAddImage(destination, try #require(bitmap.makeImage()), nil)
@@ -462,17 +473,23 @@ struct WorkerConnectionTests {
             let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
             let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
             #expect(image.width == expectedWidth && image.height == target)
-            #expect(image.colorSpace?.model == .monochrome)
-            var samples = [UInt8](repeating: 0, count: expectedWidth * target)
+            #expect(image.colorSpace?.model == (rgb ? CGColorSpaceModel.rgb : .monochrome))
+            let rowBytes = expectedWidth * (rgb ? 4 : 1)
+            let decodedLayout: CGImageAlphaInfo = rgb ? .premultipliedLast : .none
+            var samples = [UInt8](repeating: 0, count: rowBytes * target)
             try samples.withUnsafeMutableBytes { buffer in
                 let context = try #require(CGContext(data: buffer.baseAddress, width: expectedWidth, height: target,
-                    bitsPerComponent: 8, bytesPerRow: expectedWidth, space: gray, bitmapInfo: CGImageAlphaInfo.none.rawValue))
+                    bitsPerComponent: 8, bytesPerRow: rowBytes, space: space, bitmapInfo: decodedLayout.rawValue))
                 context.draw(image, in: CGRect(x: 0, y: 0, width: expectedWidth, height: target))
             }
             return samples
         }
         let actual = try pixels(output)
         let control = try pixels(reference)
+        if content == .colorPatch {
+            let center = (target / 2 * expectedWidth + expectedWidth / 2) * 4
+            #expect(actual[center] > 200 && actual[center + 1] < 50 && actual[center + 2] < 50)
+        }
         let differences = zip(actual, control).map { abs(Int($0) - Int($1)) }
         #expect(differences.reduce(0, +) < actual.count)
         #expect(differences.allSatisfy { $0 < 24 }) // A missing stroke can hide in the page average.
