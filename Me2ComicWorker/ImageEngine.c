@@ -25,11 +25,12 @@ void MCShutdown(void) {
     DestroyMagick();
 }
 
-static void describeError(MCImage *image, char *error, size_t capacity) {
+static ExceptionType copyException(MCImage *image, char *error, size_t capacity) {
     ExceptionType severity;
     char *message = MagickGetException(image, &severity);
     strlcpy(error, message, capacity);
     MagickRelinquishMemory(message);
+    return severity;
 }
 
 // GM's Q8 depth describes decoded pixels, not the original JPEG precision.
@@ -71,15 +72,21 @@ MCImage *MCReadImage(const char *path, unsigned int *jpegComponents, char *error
         fclose(input);
         return NULL;
     }
-    *jpegComponents = strcmp(format, "JPEG") == 0 ? jpeg8Components(input) : 0;
+    const bool jpeg = strcmp(format, "JPEG") == 0;
+    *jpegComponents = jpeg ? jpeg8Components(input) : 0;
     rewind(input);
     MCImage *image = NewMagickWand();
     unsigned int ok = MagickReadImageFile(image, input);
     fclose(input);
-    if (!ok) {
-        describeError(image, error, capacity);
-        DestroyMagickWand(image);
-        return NULL;
+    // GM can return a partially decoded JPEG as a successful read. Reject it
+    // before rendering either page so it cannot replace a previous output.
+    if (!ok || jpeg) {
+        ExceptionType severity = copyException(image, error, capacity);
+        if (!ok || severity == CorruptImageWarning) {
+            DestroyMagickWand(image);
+            return NULL;
+        }
+        if (capacity) error[0] = '\0';
     }
     return image;
 }
@@ -137,14 +144,14 @@ MCRenderStatus MCRenderJPEG(MCImage *source, bool keepSource, MCCrop crop, MCOpt
                             const char *path, char *error, size_t capacity) {
     MCImage *page = keepSource ? MagickGetImage(source) : source;
     if (!page) {
-        describeError(source, error, capacity);
+        copyException(source, error, capacity);
         return MCCropFailed;
     }
     MCRenderStatus status = transform(page, crop, options);
     if (status == MCSuccess)
         status = writeJPEG(page, path, options.quality, error, capacity);
     if (status != MCSuccess && !error[0])
-        describeError(page, error, capacity);
+        copyException(page, error, capacity);
     if (keepSource) MCReleaseImage(page);
     return status;
 }

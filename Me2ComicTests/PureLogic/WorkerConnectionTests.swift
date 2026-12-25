@@ -87,8 +87,9 @@ func writeSpread(_ url: URL) throws {
 @Suite("内置 Worker 集成", .serialized, .timeLimit(.minutes(1)))
 @MainActor
 struct WorkerConnectionTests {
-    private func run(_ images: [URL], output: URL, executable: URL) async throws -> ProcessingStateManager {
-        let batches = images.map { BatchTask(images: [$0], outputDir: output, priority: .high, duplicateBaseNames: []) }
+    private func run(_ images: [URL], output: URL, executable: URL, singleBatch: Bool = false) async throws -> ProcessingStateManager {
+        let groups = singleBatch ? [images] : images.map { [$0] }
+        let batches = groups.map { BatchTask(images: $0, outputDir: output, priority: .high, duplicateBaseNames: []) }
         let state = ProcessingStateManager()
         state.startProcessing()
         state.setTotalImages(images.count)
@@ -425,16 +426,7 @@ struct WorkerConnectionTests {
 
     enum JPEGContent { case gray, neutralRGB, colorPatch }
 
-    @Test("JPEG 缩放保留灰度或 RGB 通道、细线与局部颜色", arguments: [
-        (JPEGContent.gray, 66, 55), (.gray, 103, 85),
-        (.neutralRGB, 66, 55), (.neutralRGB, 103, 85), (.colorPatch, 66, 55)
-    ])
-    func resizeJPEG(content: JPEGContent, target: Int, expectedWidth: Int) async throws {
-        let root = try temporaryBook()
-        defer { try? FileManager.default.removeItem(at: root) }
-        let input = root.appendingPathComponent("lines.jpg")
-        let output = root.appendingPathComponent("scaled.jpg")
-        let reference = root.appendingPathComponent("reference.jpg")
+    private func writeJPEG(_ content: JPEGContent, to input: URL) throws {
         let rgb = content != .gray
         let space = rgb ? CGColorSpaceCreateDeviceRGB() : CGColorSpaceCreateDeviceGray()
         let layout: CGImageAlphaInfo = rgb ? .noneSkipLast : .none
@@ -454,6 +446,60 @@ struct WorkerConnectionTests {
         let destination = try #require(CGImageDestinationCreateWithURL(input as CFURL, "public.jpeg" as CFString, 1, nil))
         CGImageDestinationAddImage(destination, try #require(bitmap.makeImage()), nil)
         try #require(CGImageDestinationFinalize(destination))
+    }
+
+    @Test("缺少结束标记或截断的 JPEG 报读取失败，保留旧双页并继续同批后续图片")
+    func truncatedJPEG() async throws {
+        let root = try temporaryBook()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let good = root.appendingPathComponent("good.jpg")
+        try writeJPEG(.gray, to: good)
+        let jpeg = try Data(contentsOf: good)
+        try #require(jpeg.suffix(2) == Data([0xff, 0xd9]))
+        let output = root.appendingPathComponent("out")
+        let pages = output.appendingPathComponent(root.lastPathComponent)
+        try FileManager.default.createDirectory(at: pages, withIntermediateDirectories: true)
+
+        var damaged: [URL] = []
+        var previous: [URL] = []
+        for (name, lost) in [("eoi", 2), ("ten", jpeg.count / 10), ("half", jpeg.count / 2)] {
+            let file = root.appendingPathComponent("\(name).jpg")
+            try jpeg.dropLast(lost).write(to: file)
+            // Ensure the dimension preflight can pass this file through to the worker.
+            _ = try ImageIOHelper.getImageDimensions(imagePath: file.path).get()
+            damaged.append(file)
+            for part in 1...2 {
+                let page = pages.appendingPathComponent("\(name)-\(part).jpg")
+                try Data(page.lastPathComponent.utf8).write(to: page)
+                previous.append(page)
+            }
+        }
+        let executable = try #require(Bundle.main.url(forAuxiliaryExecutable: "Me2ComicWorker"))
+        let state = try await run(damaged + [good], output: output, executable: executable, singleBatch: true)
+        #expect(state.failedCount == 3 && state.successCount == 1)
+        #expect(state.failureDetails.map { $0.0 } == damaged)
+        #expect(state.failureDetails.allSatisfy { $0.1.stage == .read })
+        for page in previous {
+            #expect(try Data(contentsOf: page) == Data(page.lastPathComponent.utf8))
+        }
+        for part in 1...2 {
+            #expect(FileManager.default.fileExists(atPath: pages.appendingPathComponent("good-\(part).jpg").path))
+        }
+    }
+
+    @Test("JPEG 缩放保留灰度或 RGB 通道、细线与局部颜色", arguments: [
+        (JPEGContent.gray, 66, 55), (.gray, 103, 85),
+        (.neutralRGB, 66, 55), (.neutralRGB, 103, 85), (.colorPatch, 66, 55)
+    ])
+    func resizeJPEG(content: JPEGContent, target: Int, expectedWidth: Int) async throws {
+        let root = try temporaryBook()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let input = root.appendingPathComponent("lines.jpg")
+        let output = root.appendingPathComponent("scaled.jpg")
+        let reference = root.appendingPathComponent("reference.jpg")
+        try writeJPEG(content, to: input)
+        let rgb = content != .gray
+        let space = rgb ? CGColorSpaceCreateDeviceRGB() : CGColorSpaceCreateDeviceGray()
 
         let executable = try #require(Bundle.main.url(forAuxiliaryExecutable: "Me2ComicWorker"))
         let (worker, _) = try await WorkerConnection.start(at: executable)

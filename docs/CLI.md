@@ -79,6 +79,8 @@ Each result has a status of `succeeded`, `failed` or `cancelled`. The `outputs` 
 
 An unreadable book folder returns `failed` with its path and the read error. A readable folder without supported images reports that no images were found. Other books continue in both cases.
 
+If GraphicsMagick reports a corrupt JPEG, the CLI skips the entire source image and reports a read failure, even if the decoder produced pixels. A missing JPEG end marker can trigger this warning. Existing output files for that image stay untouched, including both halves of a spread. Other images continue processing.
+
 Use `status` to detect cancellation. An intentional stop alone does not add an `error` field. Worker communication errors include the original reason, followed by any diagnostic output and nonzero exit status.
 
 After launching a worker, Me2Comic waits up to 15 seconds for its initial response. A timeout stops the affected processing group and the CLI returns 1. This limit does not apply to image conversion.
