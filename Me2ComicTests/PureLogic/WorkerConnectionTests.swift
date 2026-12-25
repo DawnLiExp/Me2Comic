@@ -391,13 +391,18 @@ struct WorkerConnectionTests {
         #expect(Set(state.failureDetails.map { $0.0.lastPathComponent }) == ["one.jpg", "two.png"])
     }
 
-    @Test("按原有规则缩放，宽度取整后重新计算高度")
-    func resizeRounding() async throws {
+    @Test("缩放到指定高度，只对宽度四舍五入", arguments: [
+        (510, 768, 1648, 1094),     // 放大，原本高 1647
+        (1411, 2048, 1648, 1135),  // 缩小，原本高 1647
+        (1140, 1920, 1648, 979),   // 恰好 978.5
+        (101, 200, 300, 152)       // 其他目标高度
+    ])
+    func resizeRounding(width: Int, height: Int, target: Int, expectedWidth: Int) async throws {
         let root = try temporaryBook()
         defer { try? FileManager.default.removeItem(at: root) }
         let source = root.appendingPathComponent("tall.png")
         let output = root.appendingPathComponent("scaled.jpg")
-        let context = try #require(CGContext(data: nil, width: 510, height: 768, bitsPerComponent: 8,
+        let context = try #require(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
             bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
         let image = try #require(context.makeImage())
         let destination = try #require(CGImageDestinationCreateWithURL(source as CFURL, "public.png" as CFString, 1, nil))
@@ -406,7 +411,7 @@ struct WorkerConnectionTests {
         let executable = try #require(Bundle.main.url(forAuxiliaryExecutable: "Me2ComicWorker"))
         let (worker, _) = try await WorkerConnection.start(at: executable)
         let job = ImageJob(id: UUID(), inputPath: source.path, outputs: [.init(temporaryPath: output.path, crop: nil)],
-                           options: .init(height: 1648, quality: 85, grayscale: true,
+                           options: .init(height: UInt(target), quality: 85, grayscale: true,
                                           radius: 0, sigma: 0, amount: 0, threshold: 0))
         let response = try? await worker.process(job)
         let exit = await worker.finish()
@@ -414,7 +419,7 @@ struct WorkerConnectionTests {
         #expect(try #require(response).failure == nil)
         let jpeg = try #require(CGImageSourceCreateWithURL(output as CFURL, nil))
         let page = try #require(CGImageSourceCreateImageAtIndex(jpeg, 0, nil))
-        #expect(page.width == 1094 && page.height == 1647)
+        #expect(page.width == expectedWidth && page.height == target)
         #expect(page.colorSpace?.model == .monochrome)
     }
 

@@ -1,5 +1,6 @@
 #include "ImageEngine.h"
 #include <errno.h>
+#include <limits.h>
 #include <stdio.h>
 #include <string.h>
 #include <wand/wand_api.h>
@@ -68,16 +69,17 @@ static MCRenderStatus transform(MCImage *image, MCCrop crop, MCOptions options) 
     if (crop.width && !MagickCropImage(image, crop.width, crop.height, crop.x, 0))
         return MCCropFailed;
 
-    // GM fits both dimensions after rounding the inferred width. With some aspect
-    // ratios this makes the actual height one pixel smaller than the requested one.
-    unsigned long width = MagickGetImageWidth(image), height = MagickGetImageHeight(image);
-    long x = 0, y = 0;
-    char geometry[32];
-    snprintf(geometry, sizeof(geometry), "x%lu", options.height);
-    GetMagickGeometry(geometry, &x, &y, &width, &height);
-    if ((width != MagickGetImageWidth(image) || height != MagickGetImageHeight(image)) &&
-        !MagickResizeImage(image, width, height, UndefinedFilter, 1.0))
-        return MCResizeFailed;
+    // Round only the width of the cropped page. Fitting the rounded width again
+    // can reduce the requested height. Widen the product before rounding.
+    const unsigned long width = MagickGetImageWidth(image), height = MagickGetImageHeight(image);
+    if (!height || !options.height) return MCResizeFailed;
+    if (height != options.height) {
+        const unsigned __int128 scaled = ((unsigned __int128)width * options.height + height / 2) / height;
+        if (scaled > ULONG_MAX) return MCResizeFailed;
+        const unsigned long targetWidth = scaled ? (unsigned long)scaled : 1;
+        if (!MagickResizeImage(image, targetWidth, options.height, UndefinedFilter, 1.0))
+            return MCResizeFailed;
+    }
     if (options.grayscale && !MagickSetImageColorspace(image, GRAYColorspace))
         return MCGrayscaleFailed;
     if (options.amount > 0 && !MagickUnsharpMaskImage(image, options.radius, options.sigma,

@@ -61,7 +61,8 @@ cli="/Applications/Me2Comic.app/Contents/MacOS/me2comic-cli"
 Use unique job IDs. Each destination folder must be distinct from every other destination and every input folder. Me2Comic checks these paths before starting the batch. A rerun replaces matching JPEGs only after a successful conversion and leaves unrelated files alone.
 
 - `threadCount: 0` selects automatic concurrency and batch size. To limit concurrency, use a positive value up to the physical core count and set `batchSize` between 1 and 1000. Books with the same output parent share workers.
-- `widthThreshold` and `resizeHeight` are positive pixel values. JPEG quality ranges from 1 to 100. Set `unsharpAmount` to 0 to disable sharpening.
+- `widthThreshold` and `resizeHeight` are positive pixel values. After splitting, each page is scaled to exactly `resizeHeight` pixels tall, including smaller pages. The width is rounded to the nearest pixel, with a minimum of one pixel.
+- JPEG quality ranges from 1 to 100. Set `unsharpAmount` to 0 to disable sharpening.
 - `--version` includes the app version, localized painter build name and protocol version. Version, settings and help queries do not start an image worker.
 
 ## Results and cancellation
