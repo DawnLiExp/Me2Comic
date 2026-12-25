@@ -27,20 +27,24 @@ struct BatchImageProcessor: Sendable {
                                             cancellationToken: cancellationToken) {
             logger.log($0, level: $1, source: $2)
         }
-        try await processor.run(batches, concurrency: threads, onResult: onResult)
+        var samples = ImageDimensionsByPath()
+        for scan in scans {
+            samples.merge(scan.sampledDimensions) { first, _ in first }
+        }
+        try await processor.run(batches, concurrency: threads, samples: samples, onResult: onResult)
     }
 
-    func run(_ batches: [BatchTask], concurrency: Int, onResult: @escaping Completion) async throws {
-        let plans = try await prepare(batches)
-        let queue = TaskQueue(logger: logger)
-        await queue.initialize(with: batches)
+    func run(_ batches: [BatchTask], concurrency: Int, samples: ImageDimensionsByPath = [:],
+             onResult: @escaping Completion) async throws {
+        let plans = try await prepare(batches, samples: samples)
+        let queue = TaskQueue(batches)
 
         try await withThrowingTaskGroup(of: Void.self) { group in
-            for index in 0..<min(concurrency, batches.count) {
+            for _ in 0..<min(concurrency, batches.count) {
                 group.addTask {
                     var consumer = Consumer(executable: executable)
                     do {
-                        while let batch = await queue.getNextTask(threadId: index) {
+                        while let batch = await queue.next() {
                             for input in batch.images {
                                 try Task.checkCancellation()
                                 let result: Result<[URL], ImageFailure>
@@ -51,7 +55,6 @@ struct BatchImageProcessor: Sendable {
                                 }
                                 await onResult(input, result)
                             }
-                            await queue.markCompleted()
                         }
                     } catch {
                         await consumer.finish(after: error)
@@ -66,10 +69,12 @@ struct BatchImageProcessor: Sendable {
     }
 
     // Reserve names across all batches before any worker can start writing.
-    private func prepare(_ batches: [BatchTask]) async throws -> [URL: Result<ImagePlan, ImageFailure>] {
+    private func prepare(_ batches: [BatchTask], samples: ImageDimensionsByPath) async throws
+        -> [URL: Result<ImagePlan, ImageFailure>] {
         let inputs = batches.flatMap(\.images)
+        // Only successful samples are present. Retry any unreadable sample here.
         let dimensions = await ImageIOHelper.getBatchImageDimensionsAsync(
-            imagePaths: inputs.map(\.path),
+            imagePaths: inputs.map(\.path).filter { samples[$0] == nil },
             asyncCancellationCheck: { await cancellationToken.canContinue() },
             logger: logger
         )
@@ -85,7 +90,8 @@ struct BatchImageProcessor: Sendable {
         for batch in batches {
             for input in batch.images {
                 try Task.checkCancellation()
-                guard let size = dimensions[input.path] else { continue }
+                let path = input.path
+                guard let size = dimensions[path] ?? samples[path] else { continue }
                 let folder = batch.outputDir.appendingPathComponent(input.deletingLastPathComponent().lastPathComponent)
                 let plan = ImagePlan.make(
                     input: input, dimensions: size, directory: folder, duplicate: batch.needsExtension(for: input),
@@ -135,7 +141,8 @@ struct BatchImageProcessor: Sendable {
                 worker = connection
             }
 
-            defer { plan.discardStagedFiles() }
+            var committed = false
+            defer { if !committed { plan.discardStagedFiles() } }
             let result: ImageResult
             do {
                 result = try await connection.process(plan.job)
@@ -150,6 +157,7 @@ struct BatchImageProcessor: Sendable {
             if let failure = result.failure { return .failure(failure) }
             do {
                 try plan.commit()
+                committed = true
                 return .success(plan.destinations)
             } catch is CancellationError {
                 throw CancellationError()

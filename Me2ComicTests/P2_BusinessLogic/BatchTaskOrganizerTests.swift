@@ -18,7 +18,8 @@ struct BatchTaskOrganizerTests {
         let folder = URL(fileURLWithPath: "/books/\(name)", isDirectory: true)
         return DirectoryScanResult(directoryURL: folder,
                                    imageFiles: (0..<count).map { folder.appendingPathComponent("\($0).jpg") },
-                                   category: category, isHighResolution: highResolution, medianSamplePixels: pixels)
+                                   category: category, isHighResolution: highResolution,
+                                   medianSamplePixels: pixels, sampledDimensions: [:])
     }
 
     private func batches(_ books: [DirectoryScanResult], workers: Int = 6, manual: Int? = nil) -> [BatchTask] {
@@ -84,11 +85,9 @@ struct BatchTaskOrganizerTests {
         let normal = book("Normal", 120, pixels: 2_000_000)
         let high = book("High", 24, pixels: 7_000_000, highResolution: true)
         let split = book("Split", 3, category: .isolated, highResolution: true)
-        let queue = TaskQueue()
-        let tasks = batches([normal, high, split])
-        await queue.initialize(with: tasks)
+        let queue = TaskQueue(batches([normal, high, split]))
         var received: [BatchTask] = []
-        while let task = await queue.getNextTask(threadId: 0) {
+        while let task = await queue.next() {
             received.append(task)
         }
         #expect(received.flatMap(\.images) == split.imageFiles + high.imageFiles + normal.imageFiles)
@@ -188,7 +187,7 @@ struct BatchTaskOrganizerTests {
             directoryURL: URL(fileURLWithPath: "/dir"),
             imageFiles: images,
             category: .isolated,
-            isHighResolution: false, medianSamplePixels: nil
+            isHighResolution: false, medianSamplePixels: nil, sampledDimensions: [:]
         )
         // batchSize=1 强制每张独立一个 batch，模拟最极端的跨 batch 场景
         let params = ProcessingParameters(
@@ -229,7 +228,7 @@ struct BatchTaskOrganizerTests {
             directoryURL: URL(fileURLWithPath: "/dir"),
             imageFiles: images,
             category: .isolated,
-            isHighResolution: false, medianSamplePixels: nil
+            isHighResolution: false, medianSamplePixels: nil, sampledDimensions: [:]
         )
         let params = ProcessingParameters(
             widthThreshold: 3000, resizeHeight: 1800, quality: 85,
@@ -264,7 +263,7 @@ struct BatchTaskOrganizerTests {
             directoryURL: URL(fileURLWithPath: "/dir"),
             imageFiles: images,
             category: .isolated,
-            isHighResolution: false, medianSamplePixels: nil
+            isHighResolution: false, medianSamplePixels: nil, sampledDimensions: [:]
         )
         let params = ProcessingParameters(
             widthThreshold: 3000, resizeHeight: 1800, quality: 85,

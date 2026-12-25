@@ -18,120 +18,19 @@ enum TaskPriority: Int, Comparable, Sendable {
     }
 }
 
-/// Enhanced batch task with priority
-struct PrioritizedTask {
-    let task: BatchTask
-    let priority: TaskPriority
-    let index: Int // Original index for stable sorting
-    
-    var estimatedCost: Int {
-        // Adjusted weights based on processing complexity
-        switch priority {
-        case .high:
-            return task.images.count * 25 // 2.5x weight for isolated (splitting)
-        case .medium:
-            return task.images.count * 20 // 2x weight for high-res global
-        case .normal:
-            return task.images.count * 10 // 1x weight for normal global
-        }
-    }
-}
-
-/// Thread-safe priority queue for work-stealing task distribution
+/// Workers take whole batches from a shared queue. Swift's stable sort keeps
+/// the original order for batches of equal priority and size.
 actor TaskQueue {
-    // MARK: - Properties
-    
-    private var tasks: [PrioritizedTask] = []
-    private var completedTasks = 0
-    private var totalTasks = 0
-    private let logger: (@Sendable (String, LogLevel, String?) -> Void)?
-    
-    // MARK: - Statistics
-    
-    private var taskDistribution: [Int: Int] = [:] // Thread ID -> Task count
-    private var stealCount = 0
-    
-    // MARK: - Initialization
-    
-    init(logger: (@Sendable (String, LogLevel, String?) -> Void)? = nil) {
-        self.logger = logger
-    }
-    
-    // MARK: - Task Management
-    
-    func initialize(with tasks: [BatchTask]) {
-        self.tasks = tasks.enumerated().map { index, task in
-            PrioritizedTask(task: task, priority: task.priority, index: index)
-        }
+    private var pending: ArraySlice<BatchTask>
 
-        // Sort by priority first, then by estimated cost (largest first), maintain stable order for same priority
-        self.tasks.sort { lhs, rhs in
-            if lhs.priority != rhs.priority {
-                return lhs.priority < rhs.priority
-            }
-            if lhs.estimatedCost != rhs.estimatedCost {
-                return lhs.estimatedCost > rhs.estimatedCost // Larger tasks first
-            }
-            return lhs.index < rhs.index // Stable sort
-        }
-        
-        totalTasks = self.tasks.count
-        completedTasks = 0
-        taskDistribution.removeAll()
-        stealCount = 0
-        
-        #if DEBUG
-        let highCount = self.tasks.count(where: { $0.priority == .high })
-        let mediumCount = self.tasks.count(where: { $0.priority == .medium })
-        let normalCount = self.tasks.count(where: { $0.priority == .normal })
-        let totalEstimatedCost = self.tasks.reduce(0) { $0 + $1.estimatedCost }
-        logger?("TaskQueue initialized: \(totalTasks) tasks (high:\(highCount), medium:\(mediumCount), normal:\(normalCount)), estimated cost: \(totalEstimatedCost)", .debug, "TaskQueue")
-        #endif
+    init(_ batches: [BatchTask]) {
+        pending = batches.sorted { lhs, rhs in
+            if lhs.priority != rhs.priority { return lhs.priority < rhs.priority }
+            return lhs.images.count > rhs.images.count
+        }[...]
     }
-    
-    /// Get next available task (work-stealing enabled)
-    func getNextTask(threadId: Int) -> BatchTask? {
-        guard !tasks.isEmpty else {
-            #if DEBUG
-            if completedTasks < totalTasks {
-                logger?("Thread \(threadId) found no tasks (work-stealing active)", .debug, "TaskQueue")
-            }
-            #endif
-            return nil
-        }
-        
-        let prioritizedTask = tasks.removeFirst()
-        
-        // Track distribution
-        taskDistribution[threadId, default: 0] += 1
-        
-        // Detect work-stealing (thread getting extra tasks)
-        if taskDistribution[threadId]! > (totalTasks / max(1, taskDistribution.count)) + 1 {
-            stealCount += 1
-            #if DEBUG
-            logger?("Thread \(threadId) stealing task (priority: \(prioritizedTask.priority), images: \(prioritizedTask.task.images.count))", .debug, "TaskQueue")
-            #endif
-        }
-        
-        #if DEBUG
-        logger?("Thread \(threadId) assigned task: priority=\(prioritizedTask.priority), images=\(prioritizedTask.task.images.count), remaining=\(tasks.count)", .debug, "TaskQueue")
-        #endif
-        
-        return prioritizedTask.task
-    }
-    
-    /// Mark task as completed
-    func markCompleted() {
-        completedTasks += 1
-    }
-    
-    /// Get current progress
-    func getProgress() -> (completed: Int, total: Int, remaining: Int) {
-        return (completedTasks, totalTasks, tasks.count)
-    }
-    
-    /// Get work distribution statistics
-    func getStatistics() -> (distribution: [Int: Int], stealCount: Int) {
-        return (taskDistribution, stealCount)
+
+    func next() -> BatchTask? {
+        pending.popFirst()
     }
 }

@@ -130,7 +130,7 @@ final class DirectoryAnalyzer: Sendable {
         let sizes = samplePaths.compactMap { dimensions[$0] }
         guard await isProcessingCheck(), sizes.count == samplePaths.count, !sizes.isEmpty else {
             return DirectoryScanResult(directoryURL: directory, imageFiles: images, category: .isolated,
-                                       isHighResolution: false, medianSamplePixels: nil)
+                                       isHighResolution: false, medianSamplePixels: nil, sampledDimensions: dimensions)
         }
 
         let isolated = sizes.contains { $0.width >= widthThreshold }
@@ -144,6 +144,6 @@ final class DirectoryAnalyzer: Sendable {
         #endif
         return DirectoryScanResult(directoryURL: directory, imageFiles: images,
                                    category: isolated ? .isolated : .globalBatch,
-                                   isHighResolution: highResolution, medianSamplePixels: median)
+                                   isHighResolution: highResolution, medianSamplePixels: median, sampledDimensions: dimensions)
     }
 }

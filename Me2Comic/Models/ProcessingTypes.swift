@@ -33,6 +33,8 @@ enum ProcessingCategory {
 
 // MARK: - Directory Scan Result
 
+typealias ImageDimensionsByPath = [String: (width: Int, height: Int)]
+
 /// Result of directory scan
 struct DirectoryScanResult {
     let directoryURL: URL
@@ -40,4 +42,5 @@ struct DirectoryScanResult {
     let category: ProcessingCategory
     let isHighResolution: Bool // High resolution images detected in sampling
     let medianSamplePixels: Double?
+    let sampledDimensions: ImageDimensionsByPath
 }
