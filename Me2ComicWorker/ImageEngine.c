@@ -1,4 +1,5 @@
 #include "ImageEngine.h"
+#include "PageResize.h"
 #include <errno.h>
 #include <limits.h>
 #include <stdio.h>
@@ -31,7 +32,28 @@ static void describeError(MCImage *image, char *error, size_t capacity) {
     MagickRelinquishMemory(message);
 }
 
-MCImage *MCReadImage(const char *path, char *error, size_t capacity) {
+// GM's Q8 depth describes decoded pixels, not the original JPEG precision.
+// Read only the frame header. Unknown layouts still go through GM unchanged.
+static unsigned int jpeg8Components(FILE *input) {
+    if (fseek(input, 2, SEEK_SET) != 0) return 0;  // Skip SOI.
+    unsigned char marker[4];
+    while (fread(marker, 1, sizeof(marker), input) == sizeof(marker) && marker[0] == 0xff) {
+        const int tag = marker[1], length = marker[2] * 256 + marker[3];
+        if (tag == 0xc0 || tag == 0xc1 || tag == 0xc2) {
+            unsigned char frame[6];
+            if (fread(frame, 1, sizeof(frame), input) != sizeof(frame) ||
+                frame[0] != 8 || length != 8 + 3 * frame[5]) return 0;
+            return frame[5];
+        }
+        // APPn, comment, quantization/Huffman tables and restart interval.
+        if (!(tag >= 0xe0 && tag <= 0xef) && tag != 0xfe && tag != 0xdb &&
+            tag != 0xc4 && tag != 0xdd) return 0;
+        if (length < 2 || fseek(input, length - 2, SEEK_CUR) != 0) return 0;
+    }
+    return 0;
+}
+
+MCImage *MCReadImage(const char *path, unsigned int *jpegComponents, char *error, size_t capacity) {
     FILE *input = fopen(path, "rb");
     if (!input) {
         strlcpy(error, strerror(errno), capacity);
@@ -49,6 +71,7 @@ MCImage *MCReadImage(const char *path, char *error, size_t capacity) {
         fclose(input);
         return NULL;
     }
+    *jpegComponents = strcmp(format, "JPEG") == 0 ? jpeg8Components(input) : 0;
     rewind(input);
     MCImage *image = NewMagickWand();
     unsigned int ok = MagickReadImageFile(image, input);
@@ -77,7 +100,8 @@ static MCRenderStatus transform(MCImage *image, MCCrop crop, MCOptions options) 
         const unsigned __int128 scaled = ((unsigned __int128)width * options.height + height / 2) / height;
         if (scaled > ULONG_MAX) return MCResizeFailed;
         const unsigned long targetWidth = scaled ? (unsigned long)scaled : 1;
-        if (!MagickResizeImage(image, targetWidth, options.height, UndefinedFilter, 1.0))
+        const bool eligible = !crop.width && !options.grayscale && options.amount == 0;
+        if (!MCResizePage(image, targetWidth, options.height, eligible ? options.jpegComponents : 0))
             return MCResizeFailed;
     }
     if (options.grayscale && !MagickSetImageColorspace(image, GRAYColorspace))

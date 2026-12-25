@@ -9,6 +9,7 @@ typedef struct _MagickWand MCImage;
 typedef struct {
     unsigned long height;
     unsigned long quality;
+    unsigned int jpegComponents;
     bool grayscale;
     double radius;
     double sigma;
@@ -33,7 +34,7 @@ typedef enum {
 
 const char *MCInitialize(void);
 void MCShutdown(void);
-MCImage *MCReadImage(const char *path, char *error, size_t capacity);
+MCImage *MCReadImage(const char *path, unsigned int *jpegComponents, char *error, size_t capacity);
 void MCReleaseImage(MCImage *image);
 
 // Renders in place unless the source is still needed for another page.

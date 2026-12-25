@@ -35,11 +35,14 @@ enum Worker {
             return ImageFailure(stage: stage, detail: detail)
         }
 
-        guard let image = MCReadImage(job.inputPath, &message, message.count) else { return failure(.read) }
+        var jpegComponents: UInt32 = 0
+        guard let image = MCReadImage(job.inputPath, &jpegComponents, &message, message.count) else {
+            return failure(.read)
+        }
         defer { MCReleaseImage(image) }
 
         let p = job.options
-        let options = MCOptions(height: p.height, quality: p.quality, grayscale: p.grayscale,
+        let options = MCOptions(height: p.height, quality: p.quality, jpegComponents: jpegComponents, grayscale: p.grayscale,
                                 radius: p.radius, sigma: p.sigma, amount: p.amount, threshold: p.threshold)
         for (index, output) in job.outputs.enumerated() {
             let crop = output.crop.map { MCCrop(width: $0.width, height: $0.height, x: $0.x) } ?? MCCrop()

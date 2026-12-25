@@ -423,6 +423,61 @@ struct WorkerConnectionTests {
         #expect(page.colorSpace?.model == .monochrome)
     }
 
+    @Test("原生灰度 JPEG 放大和缩小保留灰度通道与细线", arguments: [(66, 55), (103, 85)])
+    func grayscaleJPEG(target: Int, expectedWidth: Int) async throws {
+        let root = try temporaryBook()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let input = root.appendingPathComponent("lines.jpg")
+        let output = root.appendingPathComponent("scaled.jpg")
+        let reference = root.appendingPathComponent("reference.jpg")
+        let gray = CGColorSpaceCreateDeviceGray()
+        let bitmap = try #require(CGContext(data: nil, width: 83, height: 100, bitsPerComponent: 8,
+            bytesPerRow: 0, space: gray, bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        bitmap.setFillColor(gray: 1, alpha: 1)
+        bitmap.fill(CGRect(x: 0, y: 0, width: 83, height: 100))
+        bitmap.setFillColor(gray: 0, alpha: 1)
+        for i in stride(from: 0, to: 80, by: 5) {
+            bitmap.fill(CGRect(x: i, y: i, width: 1, height: 20))
+            bitmap.fill(CGRect(x: i, y: 98 - i, width: 7, height: 2))
+        }
+        let destination = try #require(CGImageDestinationCreateWithURL(input as CFURL, "public.jpeg" as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, try #require(bitmap.makeImage()), nil)
+        try #require(CGImageDestinationFinalize(destination))
+
+        let executable = try #require(Bundle.main.url(forAuxiliaryExecutable: "Me2ComicWorker"))
+        let (worker, _) = try await WorkerConnection.start(at: executable)
+        // A full-page crop keeps the same pixels but uses the original GM resize path.
+        let requests: [(URL, ImageOutput.Crop?)] = [(output, nil), (reference, .init(width: 83, height: 100, x: 0))]
+        for (url, crop) in requests {
+            let job = ImageJob(id: UUID(), inputPath: input.path, outputs: [.init(temporaryPath: url.path, crop: crop)],
+                               options: .init(height: UInt(target), quality: 92, grayscale: false,
+                                              radius: 0, sigma: 0, amount: 0, threshold: 0))
+            let result = try? await worker.process(job)
+            #expect(result != nil && result?.failure == nil)
+        }
+        let exit = await worker.finish()
+        #expect(exit.status == 0)
+
+        func pixels(_ url: URL) throws -> [UInt8] {
+            let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
+            let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+            #expect(image.width == expectedWidth && image.height == target)
+            #expect(image.colorSpace?.model == .monochrome)
+            var samples = [UInt8](repeating: 0, count: expectedWidth * target)
+            try samples.withUnsafeMutableBytes { buffer in
+                let context = try #require(CGContext(data: buffer.baseAddress, width: expectedWidth, height: target,
+                    bitsPerComponent: 8, bytesPerRow: expectedWidth, space: gray, bitmapInfo: CGImageAlphaInfo.none.rawValue))
+                context.draw(image, in: CGRect(x: 0, y: 0, width: expectedWidth, height: target))
+            }
+            return samples
+        }
+        let actual = try pixels(output)
+        let control = try pixels(reference)
+        let differences = zip(actual, control).map { abs(Int($0) - Int($1)) }
+        #expect(differences.reduce(0, +) < actual.count)
+        #expect(differences.allSatisfy { $0 < 24 }) // A missing stroke can hide in the page average.
+    }
+
     @Test("一个窗口取消不影响另一窗口处理")
     func independentRuns() async throws {
         let root = try temporaryBook()
