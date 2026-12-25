@@ -32,7 +32,7 @@ class BatchTaskOrganizer {
     
     private enum Constants {
         static let autoModeThreadCount = 0
-        static let maxBatchSize = 1000
+        static let isolatedBatchSize = 30
         static let mixedAreaRatio = 1.5
         static let mixedBatchSize = 12
     }
@@ -59,8 +59,9 @@ class BatchTaskOrganizer {
         var tasks: [BatchTask] = []
         let isAuto = parameters.threadCount == Constants.autoModeThreadCount
         func append(_ images: [URL], size: Int, priority: TaskPriority) {
+            guard !images.isEmpty else { return }
             let duplicates = computeDuplicateBaseNames(from: images)
-            let batches = isAuto && priority != .high
+            let batches = isAuto
                 ? balancedBatches(images, workers: effectiveThreadCount, targetSize: size)
                 : splitIntoBatches(images, batchSize: size)
             for batch in batches {
@@ -72,12 +73,7 @@ class BatchTaskOrganizer {
         for result in scanResults where result.category == .isolated {
             let name = result.directoryURL.lastPathComponent
             logger.appendLog(String(format: String(localized: "StartProcessingSubdir"), name))
-            let size = calculateIsolatedBatchSize(
-                imageCount: result.imageFiles.count,
-                threadCount: effectiveThreadCount,
-                isAuto: isAuto,
-                defaultSize: parameters.batchSize
-            )
+            let size = isAuto ? Constants.isolatedBatchSize : parameters.batchSize
             append(result.imageFiles, size: size, priority: .high)
         }
 
@@ -131,46 +127,6 @@ class BatchTaskOrganizer {
     
     // MARK: - Private Methods
     
-    /// Calculate optimized batch size for isolated directories with work-stealing
-    private func calculateIsolatedBatchSize(
-        imageCount: Int,
-        threadCount: Int,
-        isAuto: Bool,
-        defaultSize: Int
-    ) -> Int {
-        guard isAuto else {
-            #if DEBUG
-            logger.logDebug("Manual batch size for isolated: \(defaultSize)", source: "BatchTaskOrganizer")
-            #endif
-            return max(1, defaultSize)
-        }
-        
-        let safeThreadCount = max(1, threadCount)
-        let safeImageCount = max(0, imageCount)
-        
-        guard safeImageCount > 0 else {
-            #if DEBUG
-            logger.logDebug("Image count is zero, returning batch size 1", source: "BatchTaskOrganizer")
-            #endif
-            return 1
-        }
-        
-        // Smaller batches let idle workers take pages from a large book.
-        let targetBatchSize = 30
-        let idealBatches = max(safeThreadCount, Int(ceil(Double(safeImageCount) / Double(targetBatchSize))))
-        
-        let calculatedSize = max(1, min(
-            Constants.maxBatchSize,
-            Int(ceil(Double(safeImageCount) / Double(idealBatches)))
-        ))
-        
-        #if DEBUG
-        logger.logDebug("Isolated batch size calculation: \(safeImageCount) images, \(safeThreadCount) threads -> \(calculatedSize) batch size", source: "BatchTaskOrganizer")
-        #endif
-        
-        return calculatedSize
-    }
-
     // Plan whole rounds, then share the remainder across batches. Cutting by a
     // rounded-up stride can produce fewer batches and leave workers idle.
     private func balancedBatches(_ images: [URL], workers: Int, targetSize: Int) -> [[URL]] {

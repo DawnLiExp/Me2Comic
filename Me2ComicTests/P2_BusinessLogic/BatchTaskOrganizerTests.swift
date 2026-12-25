@@ -57,6 +57,28 @@ struct BatchTaskOrganizerTests {
         #expect(batches([a, b], workers: 4, manual: 4).map { $0.images.count } == [3, 3, 3, 1])
     }
 
+    @Test("独立卷的 Auto 批次按整轮分配，避免整批留给最后一个 Worker",
+          arguments: [180, 181, 200, 360, 361])
+    func isolatedRounds(count: Int) {
+        let volume = book("A", count, category: .isolated)
+        let tasks = batches([volume])
+        #expect(tasks.flatMap(\.images) == volume.imageFiles)
+        #expect(tasks.count.isMultiple(of: 6))
+        let sizes = tasks.map { $0.images.count }
+        #expect(sizes.allSatisfy { (1...30).contains($0) })
+        #expect((sizes.max() ?? 0) - (sizes.min() ?? 0) <= 1)
+    }
+
+    @Test("独立卷互不拼批，手动模式保留指定批大小")
+    func isolatedBooks() {
+        let a = book("A", 7, category: .isolated)
+        let b = book("B", 3, category: .isolated)
+        let tasks = batches([a, b], workers: 4)
+        #expect(tasks.map { $0.images.count } == [2, 2, 2, 1, 1, 1, 1])
+        #expect(tasks.flatMap(\.images) == a.imageFiles + b.imageFiles)
+        #expect(batches([a, b], workers: 4, manual: 5).map { $0.images.count } == [5, 2, 3])
+    }
+
     @Test("对空数组的拆分应安全返回空批次")
     func testSplitEmptyArray() {
         let logger = MockProcessingLogger()
