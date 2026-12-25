@@ -79,6 +79,22 @@ struct BatchTaskOrganizerTests {
         #expect(batches([a, b], workers: 4, manual: 5).map { $0.images.count } == [5, 2, 3])
     }
 
+    @Test("混合卷按独立、高分辨率、普通顺序领取，各组独立判断尺寸差异")
+    func mixedPriority() async {
+        let normal = book("Normal", 120, pixels: 2_000_000)
+        let high = book("High", 24, pixels: 7_000_000, highResolution: true)
+        let split = book("Split", 3, category: .isolated, highResolution: true)
+        let queue = TaskQueue()
+        let tasks = batches([normal, high, split])
+        await queue.initialize(with: tasks)
+        var received: [BatchTask] = []
+        while let task = await queue.getNextTask(threadId: 0) {
+            received.append(task)
+        }
+        #expect(received.flatMap(\.images) == split.imageFiles + high.imageFiles + normal.imageFiles)
+        #expect(received.filter { $0.priority == .normal }.count == 6)
+    }
+
     @Test("对空数组的拆分应安全返回空批次")
     func testSplitEmptyArray() {
         let logger = MockProcessingLogger()
