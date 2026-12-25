@@ -33,6 +33,8 @@ class BatchTaskOrganizer {
     private enum Constants {
         static let autoModeThreadCount = 0
         static let maxBatchSize = 1000
+        static let mixedAreaRatio = 1.5
+        static let mixedBatchSize = 12
     }
     
     // MARK: - Initialization
@@ -55,9 +57,13 @@ class BatchTaskOrganizer {
         effectiveBatchSize: Int
     ) -> [BatchTask] {
         var tasks: [BatchTask] = []
+        let isAuto = parameters.threadCount == Constants.autoModeThreadCount
         func append(_ images: [URL], size: Int, priority: TaskPriority) {
             let duplicates = computeDuplicateBaseNames(from: images)
-            for batch in splitIntoBatches(images, batchSize: size) {
+            let batches = isAuto && priority != .high
+                ? balancedBatches(images, workers: effectiveThreadCount, targetSize: size)
+                : splitIntoBatches(images, batchSize: size)
+            for batch in batches {
                 tasks.append(BatchTask(images: batch, outputDir: outputDir,
                                        priority: priority, duplicateBaseNames: duplicates))
             }
@@ -69,7 +75,7 @@ class BatchTaskOrganizer {
             let size = calculateIsolatedBatchSize(
                 imageCount: result.imageFiles.count,
                 threadCount: effectiveThreadCount,
-                isAuto: parameters.threadCount == Constants.autoModeThreadCount,
+                isAuto: isAuto,
                 defaultSize: parameters.batchSize
             )
             append(result.imageFiles, size: size, priority: .high)
@@ -78,11 +84,27 @@ class BatchTaskOrganizer {
         let global = scanResults.filter { $0.category == .globalBatch }
         if !global.isEmpty { logger.appendLog(String(localized: "StartProcessingGlobalBatch")) }
         for highResolution in [true, false] {
-            let images = global.filter { $0.isHighResolution == highResolution }.flatMap(\.imageFiles)
+            let books = global.filter { $0.isHighResolution == highResolution }
+            let images = books.flatMap(\.imageFiles)
             guard !images.isEmpty else { continue }
-            let size = calculateGlobalBatchSize(imageCount: images.count, threadCount: effectiveThreadCount,
+            let size: Int
+            if isAuto {
+                let areas = books.compactMap(\.medianSamplePixels)
+                if let smallest = areas.min(), let largest = areas.max(),
+                   largest >= smallest * Constants.mixedAreaRatio {
+                    size = min(effectiveBatchSize, Constants.mixedBatchSize)
+                } else {
+                    size = effectiveBatchSize
+                }
+            } else {
+                size = calculateGlobalBatchSize(imageCount: images.count, threadCount: effectiveThreadCount,
                                                 baseBatchSize: effectiveBatchSize)
+            }
             append(images, size: size, priority: highResolution ? .medium : .normal)
+        }
+        if isAuto, let largest = tasks.lazy.map({ $0.images.count }).max() {
+            logger.appendLog(String(format: String(localized: "AutoAllocatedParameters"),
+                                    min(effectiveThreadCount, tasks.count), largest))
         }
         return tasks
     }
@@ -149,51 +171,30 @@ class BatchTaskOrganizer {
         return calculatedSize
     }
 
-    /// Calculate batch size for global processing
-    private func calculateGlobalBatchSize(
-        imageCount: Int,
-        threadCount: Int,
-        baseBatchSize: Int
-    ) -> Int {
-        let idealBatches = Int(ceil(Double(imageCount) / Double(baseBatchSize)))
-        let adjustedBatches = roundUpToNearestMultiple(
-            value: idealBatches,
-            multiple: threadCount
-        )
-        
-        let calculatedSize = max(1, min(
-            Constants.maxBatchSize,
-            Int(ceil(Double(imageCount) / Double(adjustedBatches)))
-        ))
-        
-        #if DEBUG
-        logger.logDebug("Global batch size calculation: \(imageCount) images, \(threadCount) threads, base=\(baseBatchSize) -> \(calculatedSize)", source: "BatchTaskOrganizer")
-        #endif
-        
-        return calculatedSize
-    }
-    
-    /// Round up to nearest multiple
-    private func roundUpToNearestMultiple(value: Int, multiple: Int) -> Int {
-        guard multiple > 0 else {
-            #if DEBUG
-            logger.logDebug("Invalid multiple value: \(multiple), returning original value \(value)", source: "BatchTaskOrganizer")
-            #endif
-            return value
+    // Plan whole rounds, then share the remainder across batches. Cutting by a
+    // rounded-up stride can produce fewer batches and leave workers idle.
+    private func balancedBatches(_ images: [URL], workers: Int, targetSize: Int) -> [[URL]] {
+        let count = batchCount(images.count, workers: workers, targetSize: targetSize)
+        let (size, extra) = images.count.quotientAndRemainder(dividingBy: count)
+        return (0..<count).map { index in
+            let start = index * size + min(index, extra)
+            let end = start + size + (index < extra ? 1 : 0)
+            return Array(images[start..<end])
         }
-        
-        let remainder = value % multiple
-        let result = remainder == 0 ? value : value + (multiple - remainder)
-        
-        #if DEBUG
-        if result != value {
-            logger.logDebug("Rounded \(value) up to nearest multiple of \(multiple): \(result)", source: "BatchTaskOrganizer")
-        }
-        #endif
-        
-        return result
     }
-    
+
+    private func batchCount(_ total: Int, workers: Int, targetSize: Int) -> Int {
+        let needed = (total + targetSize - 1) / targetSize
+        let rounds = (needed + workers - 1) / workers
+        return min(total, rounds * workers)
+    }
+
+    // Manual global batches retain the original fixed stride and short final batch.
+    private func calculateGlobalBatchSize(imageCount: Int, threadCount: Int, baseBatchSize: Int) -> Int {
+        let count = batchCount(imageCount, workers: threadCount, targetSize: baseBatchSize)
+        return (imageCount + count - 1) / count
+    }
+
     /// Compute the set of base names that appear more than once across the given files
     /// Used at directory level so the result is stable regardless of how files are split into batches
     private func computeDuplicateBaseNames(from imageFiles: [URL]) -> Set<String> {

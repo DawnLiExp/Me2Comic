@@ -19,7 +19,6 @@ class AutoParameterCalculator {
     
     private enum Constants {
         static let autoModeThreadCount = 0
-        static let defaultBatchSize = 40
         static let maxBatchSize = 1000
         static let highResolutionMinImages = 10 // Minimum images for high resolution optimization
     }
@@ -68,9 +67,7 @@ class AutoParameterCalculator {
                 totalImages: totalImages,
                 threadCount: threadCount
             )
-            
-            logger.appendLog(String(format: String(localized: "AutoAllocatedParameters"), threadCount, batchSize))
-            
+
             #if DEBUG
             logger.logDebug("High resolution optimization: threads=\(threadCount), batch=\(batchSize)", source: "AutoParameterCalculator")
             #endif
@@ -80,9 +77,7 @@ class AutoParameterCalculator {
         
         // Standard auto parameter calculation
         let autoParams = calculateAutoParameters(totalImageCount: totalImages)
-        
-        logger.appendLog(String(format: String(localized: "AutoAllocatedParameters"), autoParams.threadCount, autoParams.batchSize))
-        
+
         #if DEBUG
         logger.logDebug("Auto-calculated parameters: threads=\(autoParams.threadCount), batch=\(autoParams.batchSize)", source: "AutoParameterCalculator")
         #endif

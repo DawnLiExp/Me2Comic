@@ -152,25 +152,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Auto-allocated parameters: threads %ld, batch size %ld"
+            "value" : "Auto-allocated parameters: %ld threads, up to %ld images per batch"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "自動割り当てパラメータ：スレッド数 %ld、バッチサイズ %ld"
+            "value" : "自動割り当てパラメータ：スレッド数 %ld、1 バッチあたり最大 %ld 枚"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "自动分配参数：线程数 %ld，批处理大小 %ld"
+            "value" : "自动分配参数：线程数 %ld，每批最多 %ld 张"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "自動分配參數：線程數 %ld，批處理大小 %ld"
+            "value" : "自動分配參數：線程數 %ld，每批最多 %ld 張"
           }
         }
       }

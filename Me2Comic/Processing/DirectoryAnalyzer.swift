@@ -121,81 +121,29 @@ final class DirectoryAnalyzer: Sendable {
     }
 
     private func scan(_ directory: URL, images: [URL], widthThreshold: Int) async -> DirectoryScanResult {
-        let (category, highResolution) = await categorizeDirectory(
-            imageFiles: images, widthThreshold: widthThreshold, directoryName: directory.lastPathComponent
-        )
-        return DirectoryScanResult(directoryURL: directory, imageFiles: images, category: category,
-                                   isHighResolution: highResolution)
-    }
-
-    /// Categorize directory based on sample images
-    private func categorizeDirectory(
-        imageFiles: [URL],
-        widthThreshold: Int,
-        directoryName: String
-    ) async -> (category: ProcessingCategory, isHighResolution: Bool) {
-        let sampleImages = Array(imageFiles.prefix(Constants.sampleSize))
-        let samplePaths = sampleImages.map(\.path)
-        
-        #if DEBUG
-        logHandler("Sampling \(sampleImages.count) images from \(directoryName) for categorization", .debug, "DirectoryAnalyzer")
-        #endif
-        
+        let samplePaths = images.prefix(Constants.sampleSize).map(\.path)
         let dimensions = await ImageIOHelper.getBatchImageDimensionsAsync(
             imagePaths: samplePaths,
             asyncCancellationCheck: isProcessingCheck,
             logger: logHandler
         )
-        
-        var exceedsThreshold = false
-        var isHighResolution = false
-        
-        // Check dimensions for categorization and high resolution detection
-        for imageURL in sampleImages {
-            guard await isProcessingCheck() else {
-                #if DEBUG
-                logHandler("Categorization cancelled for \(directoryName)", .debug, "DirectoryAnalyzer")
-                #endif
-                return (.isolated, false)
-            }
-            
-            guard let dims = dimensions[imageURL.path] else {
-                // Conservative: treat as isolated if dimensions unavailable
-                #if DEBUG
-                logHandler("Missing dimensions for \(imageURL.lastPathComponent) in \(directoryName), treating as isolated", .debug, "DirectoryAnalyzer")
-                #endif
-                return (.isolated, false)
-            }
-            
-            #if DEBUG
-            logHandler("Sample image \(imageURL.lastPathComponent): \(dims.width)x\(dims.height)", .debug, "DirectoryAnalyzer")
-            #endif
-            
-            // Check for width threshold (existing logic)
-            if dims.width >= widthThreshold {
-                exceedsThreshold = true
-                #if DEBUG
-                logHandler("\(directoryName) requires isolation (width \(dims.width) >= \(widthThreshold))", .debug, "DirectoryAnalyzer")
-                #endif
-            }
-            
-            // Check for high resolution
-            if dims.width >= Constants.highResolutionThreshold || dims.height >= Constants.highResolutionThreshold {
-                isHighResolution = true
-                #if DEBUG
-                logHandler("High resolution detected in \(directoryName): \(dims.width)x\(dims.height)", .debug, "DirectoryAnalyzer")
-                #endif
-            }
+        let sizes = samplePaths.compactMap { dimensions[$0] }
+        guard await isProcessingCheck(), sizes.count == samplePaths.count, !sizes.isEmpty else {
+            return DirectoryScanResult(directoryURL: directory, imageFiles: images, category: .isolated,
+                                       isHighResolution: false, medianSamplePixels: nil)
         }
-        
-        let category: ProcessingCategory = exceedsThreshold ? .isolated : .globalBatch
-        
+
+        let isolated = sizes.contains { $0.width >= widthThreshold }
+        let highResolution = sizes.contains { max($0.width, $0.height) >= Constants.highResolutionThreshold }
+        // A single wide cover should not determine the typical page size of a book.
+        let areas = sizes.map { Double($0.width) * Double($0.height) }.sorted()
+        let median = (areas[(areas.count - 1) / 2] + areas[areas.count / 2]) / 2
         #if DEBUG
-        if !exceedsThreshold {
-            logHandler("\(directoryName) categorized as global batch (all samples < \(widthThreshold)px wide)", .debug, "DirectoryAnalyzer")
-        }
+        logHandler("\(directory.lastPathComponent): sampled \(sizes.count), isolated=\(isolated), highResolution=\(highResolution), medianPixels=\(median)",
+                   .debug, "DirectoryAnalyzer")
         #endif
-        
-        return (category, isHighResolution)
+        return DirectoryScanResult(directoryURL: directory, imageFiles: images,
+                                   category: isolated ? .isolated : .globalBatch,
+                                   isHighResolution: highResolution, medianSamplePixels: median)
     }
 }

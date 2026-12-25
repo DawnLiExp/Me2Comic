@@ -13,6 +13,50 @@ import Foundation
 @MainActor
 struct BatchTaskOrganizerTests {
 
+    private func book(_ name: String, _ count: Int, pixels: Double? = nil,
+                      category: ProcessingCategory = .globalBatch, highResolution: Bool = false) -> DirectoryScanResult {
+        let folder = URL(fileURLWithPath: "/books/\(name)", isDirectory: true)
+        return DirectoryScanResult(directoryURL: folder,
+                                   imageFiles: (0..<count).map { folder.appendingPathComponent("\($0).jpg") },
+                                   category: category, isHighResolution: highResolution, medianSamplePixels: pixels)
+    }
+
+    private func batches(_ books: [DirectoryScanResult], workers: Int = 6, manual: Int? = nil) -> [BatchTask] {
+        let parameters = ProcessingParameters(
+            widthThreshold: 3000, resizeHeight: 1648, quality: 92, threadCount: manual == nil ? 0 : workers,
+            unsharpRadius: 0, unsharpSigma: 0, unsharpAmount: 0, unsharpThreshold: 0,
+            batchSize: manual ?? 40, useGrayColorspace: false
+        )
+        let total = books.reduce(0) { $0 + $1.imageFiles.count }
+        return BatchTaskOrganizer(logger: MockProcessingLogger()).prepareBatchTasks(
+            scanResults: books, outputDir: URL(fileURLWithPath: "/out"), parameters: parameters,
+            effectiveThreadCount: workers, effectiveBatchSize: manual ?? ((total + workers - 1) / workers)
+        )
+    }
+
+    @Test("Auto 为不同尺寸的卷提供多轮领取，近似尺寸保留一轮")
+    func globalRounds() {
+        let a = book("A", 107, pixels: 2_000_000)
+        let similar = book("B", 108, pixels: 2_100_000)
+        let large = book("C", 108, pixels: 4_000_000)
+        let uniform = batches([a, similar])
+        #expect(uniform.map { $0.images.count } == [36, 36, 36, 36, 36, 35])
+        let mixed = batches([a, large])
+        #expect(mixed.count > uniform.count && mixed.count.isMultiple(of: 6))
+        #expect(mixed.allSatisfy { (11...12).contains($0.images.count) })
+        #expect(mixed.flatMap(\.images) == a.imageFiles + large.imageFiles)
+        #expect(batches([a, large], manual: 40).map { $0.images.count } == [36, 36, 36, 36, 36, 35])
+    }
+
+    @Test("Auto 在小组内均摊余数且不生成空批，手动模式仍按原步长切分")
+    func globalRemainder() {
+        let a = book("A", 4, pixels: 2_000_000)
+        let b = book("B", 6, pixels: 4_000_000)
+        #expect(batches([a]).map { $0.images.count } == [1, 1, 1, 1])
+        #expect(batches([a, b], workers: 4).map { $0.images.count } == [3, 3, 2, 2])
+        #expect(batches([a, b], workers: 4, manual: 4).map { $0.images.count } == [3, 3, 3, 1])
+    }
+
     @Test("对空数组的拆分应安全返回空批次")
     func testSplitEmptyArray() {
         let logger = MockProcessingLogger()
@@ -106,7 +150,7 @@ struct BatchTaskOrganizerTests {
             directoryURL: URL(fileURLWithPath: "/dir"),
             imageFiles: images,
             category: .isolated,
-            isHighResolution: false
+            isHighResolution: false, medianSamplePixels: nil
         )
         // batchSize=1 强制每张独立一个 batch，模拟最极端的跨 batch 场景
         let params = ProcessingParameters(
@@ -147,7 +191,7 @@ struct BatchTaskOrganizerTests {
             directoryURL: URL(fileURLWithPath: "/dir"),
             imageFiles: images,
             category: .isolated,
-            isHighResolution: false
+            isHighResolution: false, medianSamplePixels: nil
         )
         let params = ProcessingParameters(
             widthThreshold: 3000, resizeHeight: 1800, quality: 85,
@@ -182,7 +226,7 @@ struct BatchTaskOrganizerTests {
             directoryURL: URL(fileURLWithPath: "/dir"),
             imageFiles: images,
             category: .isolated,
-            isHighResolution: false
+            isHighResolution: false, medianSamplePixels: nil
         )
         let params = ProcessingParameters(
             widthThreshold: 3000, resizeHeight: 1800, quality: 85,

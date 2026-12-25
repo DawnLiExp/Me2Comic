@@ -39,4 +39,5 @@ struct DirectoryScanResult {
     let imageFiles: [URL]
     let category: ProcessingCategory
     let isHighResolution: Bool // High resolution images detected in sampling
+    let medianSamplePixels: Double?
 }
